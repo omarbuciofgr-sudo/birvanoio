@@ -17,8 +17,9 @@ export function OwnerContactSuccess({ row, dnc = false }: { row: RentCastListing
   const ownerName = typeof row.owner_name === 'string' ? row.owner_name : '';
   const ownerFeedback = useContactFeedback(leadId, 'owner', ownerName);
   const phones = ownerPhones(row);
-  const primaryPhones = phones.filter(phone => !phone.lowConfidence);
-  const lowConfidencePhones = phones.filter(phone => phone.lowConfidence);
+  const primaryPhones = phones.filter(phone => !phone.lowConfidence && !phone.hiddenBad);
+  const lowConfidencePhones = phones.filter(phone => phone.lowConfidence && !phone.hiddenBad);
+  const hiddenPhones = phones.filter(phone => phone.hiddenBad && !phone.tcpa);
   const emails = ownerEmails(row);
   const review = contactsRequireReview(row);
   const hasContacts = phones.length > 0 || emails.length > 0;
@@ -46,6 +47,7 @@ export function OwnerContactSuccess({ row, dnc = false }: { row: RentCastListing
         <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="min-h-11 gap-1 px-0 text-xs"><ChevronDown className="h-3 w-3" />Other numbers, low confidence ({lowConfidencePhones.length})</Button></CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 rounded-md border border-border p-3">{lowConfidencePhones.map(phone => <div key={phone.number}><OwnerPhone phone={phone.number} phoneDetails={phones.map(p => ({ ...p, lowConfidence: false }))} leadId={leadId} blocked={dnc} actions /></div>)}</CollapsibleContent>
       </Collapsible>}
+      {hiddenPhones.length > 0 && <details><summary className="text-xs text-muted-foreground">Hidden, likely bad ({hiddenPhones.length})</summary>{hiddenPhones.map(phone => <OwnerPhone key={phone.number} phone={phone.number} phoneDetails={phones} leadId={leadId} blocked={dnc} />)}</details>}
       {emails.length ? <div className="space-y-3"><p className="text-xs text-muted-foreground">Verified and unverified emails</p>{emails.map(email => <OwnerEmail key={email.address} email={email} leadId={leadId} />)}</div> : <p className="text-sm text-muted-foreground">Email not available. Invalid addresses are hidden.</p>}
     </>}
     {dnc && <p className="text-sm text-destructive">Do not contact. Call and Text are unavailable.</p>}

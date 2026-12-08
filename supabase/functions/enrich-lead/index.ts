@@ -195,8 +195,10 @@ function parseAddressForSkipTrace(address: string): { street: string; city: stri
 
 async function enrichWithSkipTrace(lead: any, address: string, batchDataApiKey: string | undefined, admin: any): Promise<EnrichmentResult | null> {
   const parsed = parseAddressForSkipTrace(address);
-  if (!batchDataApiKey) return null;
+
   const r = await lookupAccurateOwnerContact(admin, parsed, {
+    leadId: lead.id,
+    verifyPhones: false,
     listingContactName: lead.listing_contact_name || lead.schema_data?.listing_contact_name || lead.schema_data?.scraped_listing_contact_name || null,
     deedOwnerName: lead.deed_owner_name || lead.schema_data?.deed_owner_name || lead.schema_data?.skip_trace_assessor_name || null,
     lastVerifiedAt: lead.last_verified_at || lead.schema_data?.last_verified_at || lead.scraped_at || null,
@@ -1017,6 +1019,7 @@ Deno.serve(async (req) => {
         updates.all_phones = fields.all_phones;
         updates.best_email = fields.owner_email;
         updates.all_emails = fields.all_emails;
+        updates.owner_source = fields.owner_source;
         updates.owner_match_source = fields.owner_match_source;
         updates.owner_match_status = fields.owner_match_status;
         updates.listing_contact_name = fields.listing_contact_name;

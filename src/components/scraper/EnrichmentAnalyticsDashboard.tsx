@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useQuery } from '@tanstack/react-query';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,6 +47,10 @@ const PROVIDER_COLORS: Record<string, string> = {
 
 export function EnrichmentAnalyticsDashboard() {
   const { isAdmin } = useIsAdmin();
+  const [capValues,setCapValues]=useState<Record<string,string>>({});
+  const [capNote,setCapNote]=useState('');
+  const {data:providerSettings=[],refetch:refreshSettings}=useQuery({queryKey:['owner-provider-settings'],enabled:isAdmin,queryFn:async()=>{const {data,error}=await supabase.from('owner_provider_settings').select('*');if(error)throw error;return data;}});
+  const {data:providerUsage=[]}=useQuery({queryKey:['owner-provider-usage'],enabled:isAdmin,refetchInterval:60000,queryFn:async()=>{const {data,error}=await supabase.rpc('owner_provider_daily_usage');if(error)throw error;return data;}});
   const { data: dncCounts, isError: dncError } = useQuery({
     queryKey: ['phone-compliance-counts'],
     enabled: isAdmin,
@@ -174,7 +181,10 @@ export function EnrichmentAnalyticsDashboard() {
       </Card>}
       {isAdmin && <Card>
         <CardHeader><CardTitle className="text-sm">Data accuracy</CardTitle><CardDescription>Correct versus wrong owner-contact reports by city and week. Values with reports from at least two users are demoted globally.</CardDescription></CardHeader>
-        <CardContent className="space-y-5">{accuracy ? <>
+        <CardContent className="space-y-5">
+          <div><h3 className="mb-2 text-xs font-medium">Provider usage today (UTC)</h3><p className="mb-2 text-xs text-muted-foreground">Estimated cost, not an invoice. Tracerfy defaults reflect current documentation: $0.10 standard / $0.30 enhanced per hit; confirm your account rates.</p>
+          {providerSettings.map(setting=>{const usage=providerUsage.find(r=>r.provider===setting.provider);return <div key={setting.provider} className="mb-2 flex flex-wrap items-center gap-3 text-xs"><strong className="capitalize">{setting.provider}</strong><span>{usage?.calls ?? 0} / {setting.daily_cap} calls · {usage?.cached ?? 0} cached · ${Number(usage?.cost_estimate ?? 0).toFixed(2)} estimated</span><label>Daily cap <Input aria-label={`${setting.provider} daily cap`} type="number" min="0" max="100000" className="inline-block w-24" value={capValues[setting.provider]??String(setting.daily_cap)} onChange={e=>setCapValues({...capValues,[setting.provider]:e.target.value})}/></label><Button size="sm" variant="outline" onClick={async()=>{const cap=Number(capValues[setting.provider]??setting.daily_cap);if(!Number.isInteger(cap)||cap<0||cap>100000){setCapNote('Enter a whole-number cap from 0 to 100000.');return;}const {error}=await supabase.from('owner_provider_settings').update({daily_cap:cap}).eq('provider',setting.provider);setCapNote(error?'Could not save daily cap.':'Daily cap saved.');if(!error)await refreshSettings();}}>Save cap</Button></div>;})}<p role="status" className="text-xs">{capNote}</p></div>
+          {accuracy ? <>
           <div className="grid gap-4 md:grid-cols-2">
             <div><h3 className="mb-2 text-xs font-medium">By city</h3><div className="max-h-56 overflow-auto">{accuracy.by_city.length ? <table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="py-1">City</th><th>Correct</th><th>Wrong</th><th>Accuracy</th></tr></thead><tbody>{accuracy.by_city.map(row => <tr key={row.city} className="border-t border-border"><td className="py-1.5">{row.city}</td><td>{row.correct}</td><td>{row.wrong}</td><td>{accuracyRate(row.correct, row.wrong)}</td></tr>)}</tbody></table> : <p className="text-xs text-muted-foreground">No city feedback yet.</p>}</div></div>
             <div><h3 className="mb-2 text-xs font-medium">By week</h3><div className="max-h-56 overflow-auto">{accuracy.by_week.length ? <table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="py-1">Week</th><th>Correct</th><th>Wrong</th><th>Accuracy</th></tr></thead><tbody>{accuracy.by_week.map(row => <tr key={row.week} className="border-t border-border"><td className="py-1.5">{row.week}</td><td>{row.correct}</td><td>{row.wrong}</td><td>{accuracyRate(row.correct, row.wrong)}</td></tr>)}</tbody></table> : <p className="text-xs text-muted-foreground">No weekly feedback yet.</p>}</div></div>

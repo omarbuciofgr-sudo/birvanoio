@@ -1,3 +1,4 @@
+import { verifySavedOwnerRows } from '@/lib/ownerVerification';
 import { findOwnerContact } from '@/lib/api/ownerContactLookup';
 import { useContactFeedback } from '@/hooks/useContactFeedback';
 import { ownerNameText } from "@/lib/ownerName";
@@ -116,6 +117,10 @@ export default function OwnerDetail() {
         listing = data?.listing_data ?? null;
         ext = data?.external_id ?? null;
         lid = listing?.imported_lead_id ?? null;
+      }
+      if (listing && (ext || lid)) {
+        const [verified] = await verifySavedOwnerRows([{...listing, ...(ext ? {external_id:ext} : {id:lid,business_name:listing.address})}]);
+        listing = {...listing,...verified, owner_phone:(verified as any).owner_phone ?? (verified as any).phone ?? listing.owner_phone};
       }
       if (cancelled) return;
       setRow(listing);

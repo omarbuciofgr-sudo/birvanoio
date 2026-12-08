@@ -68,19 +68,24 @@ export function OwnerPhone({ phone, hideDnc = false, blocked = false, actions = 
   const detail = phoneDetails?.find((value): value is OwnerPhoneDetail => typeof value === 'object' && !!value && value.number.replace(/\D/g, '') === phone.replace(/\D/g, ''));
   if (feedback.hidden) return null;
   if (pending) return <span className="text-xs text-muted-foreground">Checking phone…</span>;
-  if (check?.tcpa_litigator) return <div className="text-xs text-muted-foreground" title={DNC_HELP}>1 number hidden (known TCPA litigator)</div>;
+  if (check?.tcpa_litigator || detail?.tcpa) return <div className="text-xs text-muted-foreground" title={DNC_HELP}>1 number hidden (known TCPA litigator)</div>;
   if (check?.suppressed) return <div><PhoneBadge label="Your do-not-call list" danger /></div>;
   if (blocked) return <div><PhoneBadge label="Do not contact" danger /></div>;
   const flagged = check?.on_national_dnc === true;
   const hidden = hideDnc && flagged;
-  if (detail?.lowConfidence) return <span className="text-xs text-muted-foreground">Low-confidence number hidden</span>;
+  if (hidden && (detail?.hiddenBad || detail?.lowConfidence)) return <PhoneBadge label="DNC" detail={checkedWarning(check)} danger />;
+  if (detail?.hiddenBad) return <details className="text-xs text-muted-foreground"><summary>Hidden, likely bad</summary><span>{phone} · Grade {detail.trestle?.grade || 'unknown'}</span></details>;
+  if (detail?.lowConfidence) return <details className="text-xs text-muted-foreground"><summary>Other numbers, low confidence</summary><span>{phone} · {detail.verificationNote || 'Low confidence'}</span></details>;
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-1.5">
       {!hidden && (actions || unavailable || !normalizeUsPhone(phone) ? <span className={large ? 'break-all text-xl font-semibold' : 'break-all'}>{phone}</span> : <PhoneOutreachAction phone={phone} action="call" variant="link" size="sm" className="h-auto p-0 text-xs">{phone}</PhoneOutreachAction>)}
       {flagged && <PhoneBadge label="DNC" detail={checkedWarning(check)} danger />}
       {!flagged && check?.status !== 'checked' && <PhoneBadge label="DNC not checked" />}
       {detail?.type && detail.type !== 'unknown' && <Badge variant="outline">{detail.type}</Badge>}
+      {detail?.verifiedOwner && <Badge variant="secondary">Verified owner · Grade {detail.trestle?.grade}</Badge>}
+      {detail?.sources?.includes('batchdata') && detail.sources.includes('tracerfy') && <Badge variant="outline">Confirmed by 2 sources</Badge>}
       {detail?.reachable === true && <Badge variant="secondary">Recently active</Badge>}
+      {detail?.verificationNote && <Badge variant="outline">{detail.verificationNote}</Badge>}
       {detail?.score != null && <Badge variant="outline" title="BatchData phone quality score">Score {detail.score}</Badge>}
       {feedback.globallyDemoted && <Badge variant="outline">Reported inaccurate</Badge>}
       {feedback.correct && <Badge variant="secondary">Confirmed</Badge>}

@@ -1,3 +1,4 @@
+import { verifySavedOwnerRows } from '@/lib/ownerVerification';
 import { supabase } from '@/integrations/supabase/client';
 
 export type FreshnessRecord = {
@@ -45,5 +46,5 @@ export async function refreshStaleListings<T extends FreshnessRecord>(rows: T[])
     }
   };
   await Promise.all(Array.from({ length: Math.min(3, output.length) }, worker));
-  return output;
+  return verifySavedOwnerRows(output);
 }

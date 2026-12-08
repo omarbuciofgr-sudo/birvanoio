@@ -46,6 +46,7 @@ export function scrapedRowsToSyntheticLeads(rows: ScrapedRow[], clientId: string
     appointment_set_at: null, listing_signed_at: null, list_price: null, commission_rate: null, estimated_commission: null,
     latitude: null, longitude: null,
     do_not_contact_reason: null,
+    owner_source: [],
     owner_match_source: null,
     owner_match_status: null,
     owner_confidence_breakdown: null,

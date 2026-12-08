@@ -42,6 +42,8 @@ export type RentCastListing = {
   all_phones?: Array<string | { number: string; type?: string; lineType?: string; carrier?: string; score?: number; reachable?: boolean; dnc?: boolean; tcpa?: boolean; lowConfidence?: boolean; globalDemoted?: boolean }> | null;
   owner_email?: string | null;
   all_emails?: Array<string | { address: string; type?: string; status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified'; stale?: boolean; globalDemoted?: boolean }> | null;
+  owner_source?: string[];
+  provider_accuracy_version?: number;
   owner_match_source?: 'listing_name' | 'deed_owner' | 'none' | null;
   listing_contact_name?: string | null;
   scraped_listing_contact_name?: string | null;

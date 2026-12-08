@@ -53,6 +53,7 @@ export function buildLeadFromRentCast(row: Row, clientId: string) {
     longitude: row.longitude ?? null,
     source_url: row.listing_url?.trim() || null,
     lead_score: row.skip_trace_confidence ?? 0,
+    owner_source: row.owner_source ?? [],
     owner_match_source: row.owner_match_source ?? "none",
     owner_match_status: row.owner_match_status ?? "unverified",
     owner_confidence_breakdown: row.confidence_breakdown ?? [],

@@ -1,3 +1,4 @@
+import { verifySavedOwnerRows } from '@/lib/ownerVerification';
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -17,7 +18,7 @@ export function useLeadsData(userId?: string) {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return data ?? [];
+      return verifySavedOwnerRows(data ?? []);
     },
   });
 }

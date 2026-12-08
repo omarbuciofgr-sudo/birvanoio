@@ -113,6 +113,27 @@
       "when": 1796697728888,
       "tag": "0015_scope_phone_compliance_cache_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796746085292,
+      "tag": "0016_owner_provider_waterfall",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796746307532,
+      "tag": "0017_owner_provider_usage_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796746534314,
+      "tag": "0018_lock_owner_provider_caches",
+      "breakpoints": true
     }
   ]
 }

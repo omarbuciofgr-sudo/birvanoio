@@ -19,6 +19,7 @@ export function OwnerEmail({ email, leadId, actions = true }: { email: string | 
       <a className="break-all text-sm font-medium text-primary hover:underline" href={`mailto:${detail.address}`}>{detail.address}</a>
       {(detail.status === 'catch-all' || detail.status === 'unknown' || detail.status === 'unverified' || !detail.status) && <Badge variant="outline">Unverified</Badge>}
       {detail.status === 'valid' && <Badge variant="secondary">Valid email</Badge>}
+      {detail.sources?.includes('batchdata') && detail.sources.includes('tracerfy') && <Badge variant="outline">Confirmed by 2 sources</Badge>}
       {detail.stale && <Badge variant="outline">Possibly stale</Badge>}
       {feedback.globallyDemoted && <Badge variant="outline">Reported inaccurate</Badge>}
       {feedback.correct && <Badge variant="secondary">Confirmed</Badge>}

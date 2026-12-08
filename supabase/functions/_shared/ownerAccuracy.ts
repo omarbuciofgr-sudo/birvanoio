@@ -166,10 +166,12 @@ export function rankOwnerPhones(phones: BatchDataPhone[], signals: Record<string
     const signal = signals[key] ?? signals[phone.number];
     return {
       ...phone,
-      lowConfidence: (phone.score ?? 0) > 0 && (phone.score ?? 0) < 20 && phone.reachable !== true,
+      lowConfidence: phone.trestle?.nameMatch === false || (phone.score ?? 0) > 0 && (phone.score ?? 0) < 20 && phone.reachable !== true,
       globalDemoted: (signal?.wrongReports ?? 0) >= 2,
     };
   }).sort((a, b) => {
+    if (!!a.hiddenBad !== !!b.hiddenBad) return a.hiddenBad ? 1 : -1;
+    if (!!a.verifiedOwner !== !!b.verifiedOwner) return a.verifiedOwner ? -1 : 1;
     if (a.globalDemoted !== b.globalDemoted) return a.globalDemoted ? 1 : -1;
     if (a.lowConfidence !== b.lowConfidence) return a.lowConfidence ? 1 : -1;
     const group = phoneGroup(a) - phoneGroup(b);
@@ -218,6 +220,7 @@ export function computeOwnerConfidence(input: {
   lastVerifiedAt?: string | null;
   now?: Date;
   feedback?: { correctReports?: number };
+  originalBestPhoneNumber?: string;
 }): OwnerConfidence {
   const { identity } = input;
   const checks: ConfidenceCheck[] = [];
@@ -226,7 +229,7 @@ export function computeOwnerConfidence(input: {
   const identityPoints = identity.ownerMatchStatus === 'unverified' ? 0 : Math.min(40, Math.max(listingPoints, deedPoints, listingPoints + deedPoints));
   checks.push({ label: identity.ownerMatchStatus === 'unverified' ? 'Owner not verified' : identity.ownerMatchStatus === 'entity' ? 'Entity owner identified' : identity.ownerMatchStatus === 'partial' ? 'Partial owner name match' : 'Owner name matched', points: identityPoints, passed: identityPoints > 0 });
 
-  const best = input.phones.find(p => !p.lowConfidence && !p.globalDemoted && !p.tcpa);
+  const best = input.phones.find(p => !p.hiddenBad && !p.lowConfidence && !p.globalDemoted && !p.tcpa);
   let phonePoints = 0;
   if (best) {
     const score = Math.max(0, Math.min(100, best.score ?? 35));
@@ -251,6 +254,15 @@ export function computeOwnerConfidence(input: {
   checks.push({ label: identity.providerMatched ? 'Provider confirmed a property/person match' : 'Provider match not confirmed', points: providerPoints, passed: identity.providerMatched });
   const correctBoost = Math.min(10, Math.max(0, input.feedback?.correctReports ?? 0) * 5);
   if (correctBoost) checks.push({ label: 'Confirmed correct by user feedback', points: correctBoost, passed: true });
+  if (identity.person) {
+    const verified = input.phones.some(p => p.verifiedOwner && !p.hiddenBad && !p.globalDemoted && !p.tcpa);
+    const corroborated = input.phones.some(p => !p.hiddenBad && !p.globalDemoted && !p.tcpa && p.sources?.includes('batchdata') && p.sources?.includes('tracerfy')) || input.emails.some(e => e.status !== 'invalid' && !e.globalDemoted && e.sources?.includes('batchdata') && e.sources?.includes('tracerfy'));
+    const originalBest = input.originalBestPhoneNumber ? input.phones.find(p => p.number === input.originalBestPhoneNumber) : input.phones.find(p => !p.tcpa && !p.globalDemoted);
+    const mismatch = originalBest?.trestle?.nameMatch === false;
+    checks.push({label:'Verified owner phone (Trestle)',points:verified?15:0,passed:verified});
+    checks.push({label:'Confirmed by 2 sources',points:corroborated?10:0,passed:corroborated});
+    checks.push({label:'Best phone registered to someone else',points:mismatch?-15:0,passed:mismatch});
+  }
   const score = Math.max(0, Math.min(100, checks.reduce((sum, check) => sum + check.points, 0)));
   return { score, band: confidenceBand(score), checks };
 }

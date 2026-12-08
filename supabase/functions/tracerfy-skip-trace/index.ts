@@ -26,6 +26,7 @@ interface SkipTraceRequest {
 
 function responseData(result: AccurateOwnerContact) {
   return {
+    ownerSource: result.ownerSource ?? [],
     fullName: result.fullName,
     firstName: result.firstName,
     lastName: result.lastName,
@@ -51,6 +52,7 @@ function cachedResult(listing: Record<string, any>): AccurateOwnerContact {
   const emails = Array.isArray(listing.all_emails) ? listing.all_emails.map((e: any) => typeof e === 'string' ? { address: e } : e) : listing.owner_email ? [{ address: listing.owner_email }] : [];
   const score = Number(listing.skip_trace_confidence ?? listing.confidence_score ?? 0);
   return {
+    ownerSource: listing.owner_source ?? [],
     fullName: ownerNameString(listing.owner_name), firstName: null, lastName: null, phones, emails, persons: [],
     matched: !!(phones.length || emails.length), providerMatched: listing.provider_matched === true,
     ownerMatchSource: listing.owner_match_source ?? 'none', ownerMatchStatus: listing.owner_match_status ?? 'unverified',
@@ -123,9 +125,9 @@ Deno.serve(async (req) => {
     const lastVerifiedAt = body.lastVerifiedAt || listing?.last_verified_at || listing?.last_seen_active || listing?.scraped_at || null;
     const listingStatus = body.listingStatus || listing?.listing_status || (/off.market|inactive|removed/i.test(listing?.market_status ?? '') ? 'no_longer_listed' : 'active');
     let result: AccurateOwnerContact;
-    if (listing?.contact_accuracy_version === 2 && (listing.owner_phone || listing.owner_email)) result = cachedResult(listing);
+    if (listing?.contact_accuracy_version === 2 && listing.provider_accuracy_version === 1 && (listing.owner_phone || listing.owner_email)) result = cachedResult(listing);
     else {
-      result = await lookupAccurateOwnerContact(admin, { ...addressData }, { listingContactName, deedOwnerName, lastVerifiedAt, listingStatus });
+      result = await lookupAccurateOwnerContact(admin, { ...addressData }, { listingContactName, deedOwnerName, lastVerifiedAt, listingStatus, leadId: listingId, verifyPhones: true });
       lastProvider = { http_status: result.httpStatus, body: result.rawSummary };
     }
     if (!result.ok) console.error('[Skip Trace] BatchData failed:', result.error);
@@ -141,7 +143,7 @@ Deno.serve(async (req) => {
     if (!charge?.success) return new Response(JSON.stringify({ success: false, error: charge?.error === 'insufficient_credits' ? 'Not enough credits. Upgrade to get more contact lookups.' : 'Contact lookup is temporarily unavailable. No lookup or credits charged.', credits_spent: 0 }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     if (result.phones.length) await checkPhones(admin, result.phones.map(p => p.number), result.phones).catch(() => console.error('[Skip Trace] Phone check unavailable'));
     return new Response(JSON.stringify({
-      success: true, provider: 'batchdata', data, matched: found.phone || found.email,
+      success: true, provider: result.ownerSource?.join('+') || 'batchdata', data, matched: found.phone || found.email,
       owner_match_source: result.ownerMatchSource, owner_match_status: result.ownerMatchStatus,
       listing: next, credits_spent: charge.spent, free_lookup_used: charge.free_used,
       message: found.phone || found.email

@@ -1,5 +1,12 @@
 # Roadmap
 
+## Provider accuracy waterfall
+- [x] Add Tracerfy backup and Trestle verification with single-owner merging and scoring.
+- [x] Add service-only caches, atomic daily caps, usage logs, and admin spend controls.
+- [x] Connect display/export verification and badges without changing DNC/TCPA.
+- [x] 71 rule tests, frontend/server checks, four deployments, invalid-token denial, and fictional-contact browser/CSV checks pass; zero paid calls.
+- [ ] Live provider key validation and admin screen end-to-end check (blocked: documented Tracerfy costs exceed a few cents total; no matching signed-in preview account).
+
 ## Owner contact accuracy
 - [x] Return and select one owner without mixing people; persist match source/status.
 - [x] Preserve and rank phone metadata; verify/cache emails with ZeroBounce.

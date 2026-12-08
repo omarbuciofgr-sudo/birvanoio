@@ -469,7 +469,7 @@ export default function RentCastListingsContent({
   useEffect(() => {
     const staleRows = listings.filter(row => {
       const id = ownerRef(row);
-      if (freshnessRequested.current.has(id) || !listingNeedsFreshnessCheck(row)) return false;
+      if (freshnessRequested.current.has(id) || (!listingNeedsFreshnessCheck(row) && !(['matched','partial','entity'].includes(row.owner_match_status ?? '') && !!row.all_phones?.length))) return false;
       freshnessRequested.current.add(id);
       return true;
     });

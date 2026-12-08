@@ -16,7 +16,12 @@ export interface BatchDataPhone {
   reachable?: boolean;
   dnc?: boolean;
   tcpa?: boolean;
+  trestle?: { nameMatch?: boolean; grade?: string; activityScore?: number; lineType?: string; isValid?: boolean; checkedAt: string };
+  verifiedOwner?: boolean;
+  hiddenBad?: boolean;
+  verificationNote?: string;
   lowConfidence?: boolean;
+  sources?: string[];
   globalDemoted?: boolean;
 }
 
@@ -25,6 +30,7 @@ export interface BatchDataEmail {
   type?: string;
   status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified';
   stale?: boolean;
+  sources?: string[];
   globalDemoted?: boolean;
 }
 

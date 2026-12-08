@@ -81,6 +81,7 @@ interface EnrichedListing {
   listing_contact_name?: string;
   scraped_listing_contact_name?: string;
   deed_owner_name?: string;
+  owner_source?: string[];
   owner_match_source?: string;
   owner_match_status?: string;
   owner_entity_name?: string;
@@ -1973,6 +1974,7 @@ Deno.serve(async (req) => {
             lead_type: listing.listing_type || 'fsbo',
             status: 'new',
             confidence_score: listing.skip_trace_confidence ?? 0,
+            owner_source: listing.owner_source || [],
             owner_match_source: listing.owner_match_source || 'none',
             owner_match_status: listing.owner_match_status || 'unverified',
             listing_contact_name: listing.listing_contact_name || null,

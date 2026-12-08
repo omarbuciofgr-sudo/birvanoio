@@ -544,10 +544,11 @@ function skipTraceHasUsefulContact(data: {
 }
 
 type SkipTraceDataShape = {
+  ownerSource?: string[];
   fullName: string | null;
   firstName: string | null;
   lastName: string | null;
-  phones: { number: string; type?: string; score?: number; reachable?: boolean; carrier?: string; lowConfidence?: boolean }[];
+  phones: { number: string; type?: string; score?: number; reachable?: boolean; carrier?: string; lowConfidence?: boolean; hiddenBad?: boolean; tcpa?: boolean }[];
   emails: { address: string; status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified'; stale?: boolean }[];
   confidence?: number;
   confidenceBand?: 'High' | 'Medium' | 'Low';
@@ -614,6 +615,7 @@ function ownerNameForByOwnerTableFilter(listing: {
 
 function ownerAccuracyDatabaseFields(listing: any) {
   return {
+    owner_source: listing.owner_source || [],
     owner_match_source: listing.owner_match_source || 'none',
     owner_match_status: listing.owner_match_status || 'unverified',
     listing_contact_name: listing.listing_contact_name || listing.scraped_listing_contact_name || null,
@@ -632,7 +634,7 @@ function buildListingAfterSkipTrace(
   providers: string[],
 ): any {
   const listContact = (data.listingContactName || listing.scraped_listing_contact_name || listing.listing_contact_name || '').trim();
-  const bestPhone = data.phones?.find(p => !p.lowConfidence)?.number || null;
+  const bestPhone = data.phones?.find(p => !p.hiddenBad && !p.lowConfidence && !p.tcpa)?.number || null;
   const bestEmail = data.emails?.find(e => e.status === 'valid')?.address || data.emails?.[0]?.address || null;
   return {
     ...listing,
@@ -644,6 +646,7 @@ function buildListingAfterSkipTrace(
     owner_email: bestEmail,
     all_phones: data.phones || [],
     all_emails: data.emails || [],
+    owner_source: data.ownerSource || [],
     owner_match_source: data.ownerMatchSource || 'none',
     owner_match_status: data.ownerMatchStatus || 'unverified',
     owner_entity_name: data.ownerEntityName || null,
@@ -3207,7 +3210,7 @@ export default function WebScraper() {
         address: listing.address || null,
         full_name: listing.owner_name, best_email: listing.owner_email, best_phone: listing.owner_phone,
         all_emails: listing.all_emails?.map((e: any) => e.address || e) || (listing.owner_email ? [listing.owner_email] : []),
-        all_phones: listing.all_phones?.map((p: any) => p.number || p) || (listing.owner_phone ? [listing.owner_phone] : []),
+        all_phones: listing.all_phones || (listing.owner_phone ? [listing.owner_phone] : []),
         status: 'new', confidence_score: listing.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
         schema_data: { address: listing.address, bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, price: listing.price, days_on_market: listing.days_on_market, property_type: listing.property_type, square_feet: listing.square_feet, year_built: listing.year_built, listing_type: listing.listing_type, source_platform: listing.source_platform },
         enrichment_providers_used:
@@ -3264,7 +3267,7 @@ export default function WebScraper() {
                 address: updated.address || null,
                 full_name: updated.owner_name, best_email: updated.owner_email, best_phone: updated.owner_phone,
                 all_emails: updated.all_emails?.map((e: any) => e.address ?? e) ?? (updated.owner_email ? [updated.owner_email] : []),
-                all_phones: updated.all_phones?.map((p: any) => p.number ?? p) ?? (updated.owner_phone ? [updated.owner_phone] : []),
+                all_phones: updated.all_phones ?? (updated.owner_phone ? [updated.owner_phone] : []),
                 status: 'new', confidence_score: updated.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(updated), lead_type: 'person', source_type: 'real_estate_scraper',
                 schema_data: {
                   address: updated.address,

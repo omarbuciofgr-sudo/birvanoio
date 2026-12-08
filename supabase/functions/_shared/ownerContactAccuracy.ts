@@ -1,8 +1,12 @@
-import { batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
+import { needsTracerfy, tracerfySkipTrace, mergeSameOwner } from './tracerfy.ts';
+import { verifyTopOwnerPhones } from './trestle.ts';
+import { batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataPerson, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
 import { verifyOwnerEmails } from './emailVerification.ts';
 import { computeOwnerConfidence, rankOwnerEmails, rankOwnerPhones, selectOwnerPerson, type OwnerConfidence, type OwnerMatchSource, type OwnerMatchStatus } from './ownerAccuracy.ts';
 
 export interface OwnerLookupContext {
+  leadId?: string;
+  verifyPhones?: boolean;
   listingContactName?: string | null;
   deedOwnerName?: string | null;
   lastVerifiedAt?: string | null;
@@ -10,6 +14,7 @@ export interface OwnerLookupContext {
 }
 
 export interface AccurateOwnerContact {
+  ownerSource?: string[];
   fullName: string | null;
   firstName: string | null;
   lastName: string | null;
@@ -35,10 +40,11 @@ export interface AccurateOwnerContact {
 }
 
 export function accurateOwnerListingFields(result: AccurateOwnerContact) {
-  const bestPhone = result.phones.find(p => !p.lowConfidence && !p.globalDemoted && !p.tcpa) ?? null;
+  const bestPhone = result.phones.find(p => !p.hiddenBad && !p.lowConfidence && !p.globalDemoted && !p.tcpa) ?? null;
   const bestEmail = result.emails.find(e => e.status === 'valid' && !e.globalDemoted)
     ?? result.emails.find(e => !e.globalDemoted) ?? null;
   return {
+    owner_source: result.ownerSource ?? [],
     owner_name: result.fullName,
     owner_phone: bestPhone?.number ?? null,
     all_phones: result.phones,
@@ -59,6 +65,7 @@ export function accurateOwnerListingFields(result: AccurateOwnerContact) {
     listing_status: result.listingStatus,
     contact_status: bestPhone && bestEmail ? 'phone_email' : bestPhone ? 'phone_only' : bestEmail ? 'email_only' : 'none',
     contact_accuracy_version: 2,
+    provider_accuracy_version: 1,
     enriched_at: new Date().toISOString(),
   };
 }
@@ -85,12 +92,27 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
     lastVerifiedAt: context.lastVerifiedAt ?? null, listingStatus: context.listingStatus || 'unknown',
     httpStatus: provider.httpStatus, rawSummary: provider.rawSummary, ok: provider.ok, error: provider.error, propertyLookupError,
   };
-  if (!provider.ok) return base;
 
   const deedParts = deedOwnerName?.split(';') ?? [];
   const entityDeedName = deedParts[0]?.trim() || null;
   const representativeName = deedParts[1]?.trim() || null;
-  const identity = selectOwnerPerson(provider.persons, context.listingContactName, entityDeedName, representativeName);
+  const batchPersons = provider.persons.map(p => ({...p, phones:p.phones.map(v=>({...v,sources:['batchdata']})), emails:p.emails.map(v=>({...v,sources:['batchdata']}))}));
+  let identity = selectOwnerPerson(batchPersons, context.listingContactName, entityDeedName, representativeName);
+  let ownerSource = identity.person ? ['batchdata'] : [];
+  let persons: BatchDataPerson[] = batchPersons;
+  if (needsTracerfy(identity)) {
+    const backup = await tracerfySkipTrace(admin, {...address, ownerName:context.listingContactName || entityDeedName},context.leadId);
+    const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName);
+    persons = [...batchPersons,...backup];
+    if (alternate.person) {
+      if (identity.person && selectOwnerPerson([alternate.person],identity.person.fullName).ownerMatchStatus === 'matched') {
+        identity = {...identity,person:mergeSameOwner(identity.person,alternate.person)}; ownerSource=['batchdata','tracerfy'];
+      } else if (!identity.person || alternate.ownerMatchStatus === 'matched' && identity.ownerMatchStatus !== 'matched') {
+        identity=alternate; ownerSource=['tracerfy'];
+      }
+    } else if (!identity.person && !identity.unverifiedPerson && alternate.unverifiedPerson) identity=alternate;
+  }
+  if (!provider.ok && !persons.length) return base;
   const contactPerson = identity.person ?? identity.unverifiedPerson;
   const verifiedEmails = await verifyOwnerEmails(admin, contactPerson?.emails ?? []);
   const phoneValues = (contactPerson?.phones ?? []).flatMap(p => [p.number, p.number.replace(/\D/g, '')]);
@@ -103,14 +125,16 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
     else signalRows = data ?? [];
   }
   const signals = Object.fromEntries(signalRows.map(row => [row.value, { wrongReports: row.wrong_reports, correctReports: row.correct_reports }]));
-  const phones = rankOwnerPhones(contactPerson?.phones ?? [], signals);
+  let phones = rankOwnerPhones(contactPerson?.phones ?? [], signals);
+  const originalBestPhoneNumber = phones[0]?.number;
+  if (context.verifyPhones && identity.person) phones = rankOwnerPhones(await verifyTopOwnerPhones(admin,phones,identity.person.fullName,address,verifiedEmails.find(e=>e.status!=='invalid')?.address,context.leadId),signals);
   const emails = rankOwnerEmails(verifiedEmails, identity.ownerName, signals);
   const correctReports = Math.max(0, ...signalRows.map(row => row.correct_reports ?? 0));
-  const confidence = computeOwnerConfidence({ identity, phones, emails, listingStatus: context.listingStatus, lastVerifiedAt: context.lastVerifiedAt, feedback: { correctReports } });
+  const confidence = computeOwnerConfidence({ identity, phones, emails, listingStatus: context.listingStatus, lastVerifiedAt: context.lastVerifiedAt, feedback: { correctReports }, originalBestPhoneNumber });
   return {
     fullName: identity.ownerName, firstName: identity.firstName, lastName: identity.lastName,
-    phones, emails, persons: provider.persons,
-    matched: phones.length > 0 || emails.length > 0, providerMatched: provider.matched,
+    phones, emails, persons, ownerSource,
+    matched: phones.length > 0 || emails.length > 0, providerMatched: identity.providerMatched,
     ownerMatchSource: identity.ownerMatchSource, ownerMatchStatus: identity.ownerMatchStatus,
     ownerEntityName: identity.entityOwnerName, entityContactName: identity.entityContactName,
     confidence, listingContactName: context.listingContactName?.trim() || null, deedOwnerName: entityDeedName,

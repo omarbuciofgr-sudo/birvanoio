@@ -20,6 +20,7 @@ export interface SkipTraceInput {
 export interface SkipTraceResult {
   success: boolean;
   data?: {
+    ownerSource?: string[];
     fullName: string | null;
     firstName: string | null;
     lastName: string | null;

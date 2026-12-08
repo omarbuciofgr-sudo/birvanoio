@@ -2787,6 +2787,7 @@ export type Database = {
           owner_confidence_breakdown: Json | null
           owner_match_source: string | null
           owner_match_status: string | null
+          owner_source: string[]
           phone: string | null
           social_profiles: Json | null
           source_url: string | null
@@ -2832,6 +2833,7 @@ export type Database = {
           owner_confidence_breakdown?: Json | null
           owner_match_source?: string | null
           owner_match_status?: string | null
+          owner_source?: string[]
           phone?: string | null
           social_profiles?: Json | null
           source_url?: string | null
@@ -2876,6 +2878,7 @@ export type Database = {
           owner_confidence_breakdown?: Json | null
           owner_match_source?: string | null
           owner_match_status?: string | null
+          owner_source?: string[]
           phone?: string | null
           social_profiles?: Json | null
           source_url?: string | null
@@ -3140,6 +3143,50 @@ export type Database = {
           created_at?: string
           note?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      owner_provider_cache: {
+        Row: {
+          cache_key: string
+          expires_at: string
+          provider: string
+          response: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          cache_key: string
+          expires_at: string
+          provider: string
+          response?: Json | null
+        }
+        Update: {
+          cache_key?: string
+          expires_at?: string
+          provider?: string
+          response?: Json | null
+        }
+        Relationships: []
+      }
+      owner_provider_settings: {
+        Row: {
+          advanced_cost: number
+          daily_cap: number
+          provider: string
+          standard_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          advanced_cost?: number
+          daily_cap?: number
+          provider: string
+          standard_cost?: number
+        }
+        Update: {
+          advanced_cost?: number
+          daily_cap?: number
+          provider?: string
+          standard_cost?: number
         }
         Relationships: []
       }
@@ -3650,6 +3697,40 @@ export type Database = {
           unit_type?: string
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      provider_usage: {
+        Row: {
+          cached: boolean
+          cost_estimate: number
+          created_at: string
+          endpoint: string
+          id: string
+          lead_id: string | null
+          provider: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          cached?: boolean
+          cost_estimate?: number
+          created_at?: string
+          endpoint: string
+          id?: string
+          lead_id?: string | null
+          provider: string
+          status?: string
+        }
+        Update: {
+          cached?: boolean
+          cost_estimate?: number
+          created_at?: string
+          endpoint?: string
+          id?: string
+          lead_id?: string | null
+          provider?: string
+          status?: string
         }
         Relationships: []
       }
@@ -4189,6 +4270,7 @@ export type Database = {
           owner_entity_name: string | null
           owner_match_source: string | null
           owner_match_status: string | null
+          owner_source: string[]
           phone_evidence_snippet: string | null
           phone_evidence_type: string | null
           phone_line_type: string | null
@@ -4272,6 +4354,7 @@ export type Database = {
           owner_entity_name?: string | null
           owner_match_source?: string | null
           owner_match_status?: string | null
+          owner_source?: string[]
           phone_evidence_snippet?: string | null
           phone_evidence_type?: string | null
           phone_line_type?: string | null
@@ -4354,6 +4437,7 @@ export type Database = {
           owner_entity_name?: string | null
           owner_match_source?: string | null
           owner_match_status?: string | null
+          owner_source?: string[]
           phone_evidence_snippet?: string | null
           phone_evidence_type?: string | null
           phone_line_type?: string | null
@@ -6035,6 +6119,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      owner_provider_daily_usage: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cached: number
+          calls: number
+          cost_estimate: number
+          provider: string
+        }[]
+      }
       phone_compliance_counts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6044,6 +6137,16 @@ export type Database = {
           on_dnc: number
           tcpa_known: number
         }[]
+      }
+      reserve_owner_provider_call: {
+        Args: {
+          p_advanced?: boolean
+          p_cache_key: string
+          p_endpoint: string
+          p_lead_id: string
+          p_provider: string
+        }
+        Returns: Json
       }
       stop_lead_plans: {
         Args: { p_lead: string; p_reason: string }
