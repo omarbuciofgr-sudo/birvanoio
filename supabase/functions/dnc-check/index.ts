@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.1';
 import { checkPhones } from '../_shared/checkPhones.ts';
+import { grantPhoneCheckAccess } from '../_shared/phoneCheckAccess.ts';
 import { normalizeUsPhone, PHONE_CHECK_LIMIT, unknownCheck } from '../_shared/phoneComplianceModel.ts';
 
 const corsHeaders = {
@@ -27,6 +28,9 @@ Deno.serve(async req => {
   }
   const normalized = [...new Set(phones.map(normalizeUsPhone).filter((p): p is string => p !== null))];
   if (!normalized.length) return json({ results: [] });
+  if (!await grantPhoneCheckAccess(admin, user.id, normalized)) {
+    return json({ error: 'Phone checks are unavailable' }, 503);
+  }
   const [checked, suppression] = await Promise.all([
     checkPhones(admin, normalized).catch(() => normalized.map(unknownCheck)),
     admin.from('user_dnc_numbers').select('phone').eq('user_id', user.id).in('phone', normalized),

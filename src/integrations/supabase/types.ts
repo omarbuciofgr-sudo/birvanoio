@@ -3297,6 +3297,22 @@ export type Database = {
         }
         Relationships: []
       }
+      phone_compliance_access: {
+        Row: {
+          phone: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          phone: string
+          user_id: string
+        }
+        Update: {
+          phone?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       phone_compliance_checks: {
         Row: {
           checked_at: string

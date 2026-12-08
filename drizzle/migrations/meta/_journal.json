@@ -106,6 +106,13 @@
       "when": 1796696417200,
       "tag": "0014_lock_email_verification_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796697728888,
+      "tag": "0015_scope_phone_compliance_cache_reads",
+      "breakpoints": true
     }
   ]
 }
