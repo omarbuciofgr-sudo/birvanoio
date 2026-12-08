@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { batchDataSkipTrace, type BatchDataPhone } from '../_shared/batchData.ts';
+import { type BatchDataEmail, type BatchDataPhone } from '../_shared/batchData.ts';
 import { checkPhones } from '../_shared/checkPhones.ts';
+import { accurateOwnerListingFields, lookupAccurateOwnerContact, type AccurateOwnerContact } from '../_shared/ownerContactAccuracy.ts';
 import { z } from 'https://esm.sh/zod@3.23.8';
 
 const corsHeaders = {
@@ -27,6 +28,8 @@ interface EnrichmentResult {
   direct_phone?: string;
   mobile_phone?: string;
   skip_trace_phones?: BatchDataPhone[];
+  skip_trace_emails?: BatchDataEmail[];
+  owner_accuracy?: AccurateOwnerContact;
   company_name?: string;
   job_title?: string;
   seniority_level?: string;
@@ -190,27 +193,32 @@ function parseAddressForSkipTrace(address: string): { street: string; city: stri
 
 // ========== SKIP TRACE (Real Estate) ==========
 
-async function enrichWithSkipTrace(address: string, batchDataApiKey?: string): Promise<EnrichmentResult | null> {
+async function enrichWithSkipTrace(lead: any, address: string, batchDataApiKey: string | undefined, admin: any): Promise<EnrichmentResult | null> {
   const parsed = parseAddressForSkipTrace(address);
   if (!batchDataApiKey) return null;
-  const r = await batchDataSkipTrace(parsed, batchDataApiKey);
+  const r = await lookupAccurateOwnerContact(admin, parsed, {
+    listingContactName: lead.listing_contact_name || lead.schema_data?.listing_contact_name || lead.schema_data?.scraped_listing_contact_name || null,
+    deedOwnerName: lead.deed_owner_name || lead.schema_data?.deed_owner_name || lead.schema_data?.skip_trace_assessor_name || null,
+    lastVerifiedAt: lead.last_verified_at || lead.schema_data?.last_verified_at || lead.scraped_at || null,
+    listingStatus: lead.listing_status || lead.schema_data?.listing_status || 'active',
+  });
   if (!r.ok) { console.error('[SkipTrace-BatchData] Error:', r.error); return null; }
+  const fields = accurateOwnerListingFields(r);
   const fieldsEnriched: string[] = [];
   if (r.fullName) fieldsEnriched.push('full_name');
   if (r.phones.length) fieldsEnriched.push('phone');
   if (r.emails.length) fieldsEnriched.push('email');
-  if (fieldsEnriched.length > 0) {
-    return {
-      full_name: r.fullName || undefined,
-      phone: r.phones[0]?.number,
-      mobile_phone: r.phones.find(p => p.type.toLowerCase().includes('mobile'))?.number,
-      skip_trace_phones: r.phones,
-      email: r.emails[0]?.address,
-      provider: 'batchdata_skip_trace',
-      fields_enriched: fieldsEnriched,
-    };
-  }
-  return null;
+  return {
+    full_name: r.fullName || undefined,
+    phone: fields.owner_phone || undefined,
+    mobile_phone: r.phones.find(p => p.type.toLowerCase().includes('mobile'))?.number,
+    skip_trace_phones: r.phones,
+    skip_trace_emails: r.emails,
+    email: fields.owner_email || undefined,
+    provider: 'batchdata_skip_trace',
+    fields_enriched: fieldsEnriched,
+    owner_accuracy: r,
+  };
 }
 
 // ========== B2B PROVIDER FUNCTIONS ==========
@@ -628,6 +636,7 @@ Deno.serve(async (req) => {
 
       const enrichments: EnrichmentResult[] = [];
       const updates: Record<string, unknown> = {};
+      let ownerAccuracy: AccurateOwnerContact | null = null;
       const providersUsed: string[] = lead.enrichment_providers_used || [];
 
       const needsName = !lead.full_name;
@@ -646,8 +655,9 @@ Deno.serve(async (req) => {
           console.log(`[SkipTrace] Using address: ${addressForSkipTrace}`);
           if (!lead.address && addressForSkipTrace) updates.address = addressForSkipTrace;
           
-          const skipTraceResult = await enrichWithSkipTrace(addressForSkipTrace, batchDataApiKey);
+          const skipTraceResult = await enrichWithSkipTrace(lead, addressForSkipTrace, batchDataApiKey, supabase);
           if (skipTraceResult) {
+            ownerAccuracy = skipTraceResult.owner_accuracy ?? null;
             enrichments.push(skipTraceResult);
             providersUsed.push(skipTraceResult.provider);
             if (skipTraceResult.full_name && needsName) updates.full_name = skipTraceResult.full_name;
@@ -675,7 +685,8 @@ Deno.serve(async (req) => {
         const stillNeedsEmailRE = !lead.best_email && !updates.best_email;
         const stillNeedsPhoneRE = !lead.best_phone && !updates.best_phone;
 
-        if (stillNeedsNameRE || stillNeedsEmailRE || stillNeedsPhoneRE) {
+        // Never attach B2B contacts to a property/listing owner without an identity match.
+        if (!addressForSkipTrace && (stillNeedsNameRE || stillNeedsEmailRE || stillNeedsPhoneRE)) {
           // Try to find a domain to use for B2B lookups
           let reDomain = lead.domain;
           if (!reDomain || reDomain.includes('-')) {
@@ -998,7 +1009,25 @@ Deno.serve(async (req) => {
         updates.confidence_score = Math.min(100, newScore);
       }
 
-      // Apply updates
+      // Apply the single selected owner's data after the legacy general scoring block.
+      if (isRealEstateLead(lead) && ownerAccuracy) {
+        const fields = accurateOwnerListingFields(ownerAccuracy);
+        updates.full_name = fields.owner_name;
+        updates.best_phone = fields.owner_phone;
+        updates.all_phones = fields.all_phones;
+        updates.best_email = fields.owner_email;
+        updates.all_emails = fields.all_emails;
+        updates.owner_match_source = fields.owner_match_source;
+        updates.owner_match_status = fields.owner_match_status;
+        updates.listing_contact_name = fields.listing_contact_name;
+        updates.deed_owner_name = fields.deed_owner_name;
+        updates.owner_entity_name = fields.owner_entity_name;
+        updates.owner_confidence_breakdown = fields.confidence_breakdown;
+        updates.confidence_score = fields.confidence_score;
+        updates.last_verified_at = fields.last_verified_at;
+        updates.listing_status = fields.listing_status;
+        updates.schema_data = { ...(lead.schema_data || {}), ...(updates.schema_data as Record<string, unknown> || {}), entity_contact_name: fields.entity_contact_name, contact_accuracy_version: 2 };
+      }
       if (isRealEstateLead(lead) && enrichments.length) {
         const hints = enrichments.flatMap(result => result.skip_trace_phones ?? []);
         const phones = [updates.best_phone ?? lead.best_phone, ...(Array.isArray(updates.all_phones ?? lead.all_phones) ? (updates.all_phones ?? lead.all_phones) : []), ...hints.map(p => p.number)];

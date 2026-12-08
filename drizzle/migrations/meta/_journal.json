@@ -78,6 +78,34 @@
       "when": 1795051885349,
       "tag": "0010_restrict_owner_phone_compliance_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796695606458,
+      "tag": "0011_owner_contact_accuracy",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796696203074,
+      "tag": "0012_boost_confidence_from_correct_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796696345265,
+      "tag": "0013_scope_feedback_confidence_boosts",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796696417200,
+      "tag": "0014_lock_email_verification_cache",
+      "breakpoints": true
     }
   ]
 }

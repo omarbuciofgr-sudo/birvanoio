@@ -1,6 +1,8 @@
 import { supabase } from '@/integrations/supabase/client';
 import { collectPhones, fetchPhoneChecks, normalizeUsPhone, phoneExportColumns } from '@/lib/phoneCompliance';
 import type { Json } from '@/integrations/supabase/types';
+import { buildOwnerAccuracyCsv } from '@/lib/ownerExport';
+import { refreshStaleListings } from '@/lib/listingFreshness';
 import type {
   SchemaTemplate,
   ScrapeJob,
@@ -76,7 +78,7 @@ export const schemaTemplatesApi = {
     
     const { data, error } = await supabase
       .from('schema_templates')
-      .update(updateData)
+      .update(updateData as any)
       .eq('id', id)
       .select()
       .single();
@@ -246,7 +248,7 @@ export const scrapeJobsApi = {
     
     const { data, error } = await supabase
       .from('scrape_jobs')
-      .update(updateData)
+      .update(updateData as any)
       .eq('id', id)
       .select()
       .single();
@@ -418,7 +420,7 @@ export const scrapedLeadsApi = {
   async update(id: string, input: Partial<ScrapedLead>): Promise<ScrapedLead> {
     const { data, error } = await supabase
       .from('scraped_leads')
-      .update(input as Record<string, unknown>)
+      .update(input as any)
       .eq('id', id)
       .select()
       .single();
@@ -493,55 +495,20 @@ export const scrapedLeadsApi = {
       if (allLeads.length >= total || data.length === 0) break;
       page++;
     }
-    const leads = allLeads;
-
-    if (leads.length === 0) {
-      return '';
-    }
-    const checks = await fetchPhoneChecks(leads.map(lead => lead.best_phone));
-
-    // Define CSV columns
-    const universalColumns = [
-      'id', 'domain', 'source_url', 'full_name', 'best_email', 'best_phone', 'DNC', 'DNC checked',
-      'contact_form_url', 'linkedin_search_url', 'confidence_score', 'qc_flag',
-      'email_validation_status', 'phone_validation_status', 'status', 'scraped_at'
-    ];
-
-    // Get schema fields from first lead if available
-    const schemaFields = leads[0]?.schema_template?.fields || [];
-    const schemaColumns = schemaFields.map((f: { field_name: string }) => f.field_name).filter(field => !/phone|mobile|telephone/i.test(field));
-    
-    const allColumns = [...universalColumns, ...schemaColumns];
-    
-    // Build CSV
-    const rows: string[] = [];
-    rows.push(allColumns.join(','));
-    
-    for (const lead of leads) {
-      const [phone, dnc, checked] = phoneExportColumns(lead.best_phone, checks[normalizeUsPhone(lead.best_phone) ?? ''], excludeDnc, !!lead.is_suppressed);
-      const row = allColumns.map(col => {
-        let value: unknown;
-        
-        if (col === 'best_phone') value = phone;
-        else if (col === 'DNC') value = dnc;
-        else if (col === 'DNC checked') value = checked;
-        else if (universalColumns.includes(col)) {
-          value = lead[col as keyof ScrapedLead];
-        } else {
-          value = lead.schema_data?.[col];
-        }
-        
-        if (value === null || value === undefined) return '';
-        if (Array.isArray(value)) return `"${value.join('; ')}"`;
-        if (typeof value === 'string' && (value.includes(',') || value.includes('"'))) {
-          return `"${value.replace(/"/g, '""')}"`;
-        }
-        return String(value);
-      });
-      rows.push(row.join(','));
-    }
-    
-    return rows.join('\n');
+    if (!allLeads.length) return '';
+    const freshLeads = await refreshStaleListings(allLeads);
+    const result = await buildOwnerAccuracyCsv(freshLeads.map(lead => ({
+      ...lead,
+      address: lead.address || String(lead.schema_data?.address ?? ''),
+      owner_name: lead.full_name,
+      owner_phone: lead.best_phone,
+      owner_email: lead.best_email,
+      skip_trace_confidence: lead.confidence_score,
+      all_phones: Array.isArray(lead.all_phones) ? lead.all_phones : [],
+      all_emails: Array.isArray(lead.all_emails) ? lead.all_emails : [],
+      source_type: (lead as any).source_type ?? null,
+    })), excludeDnc);
+    return result.csv;
   },
 
   // Export to JSON (fetches all pages)
@@ -594,7 +561,7 @@ export const enrichmentProvidersApi = {
   async update(provider: string, config: Partial<EnrichmentProviderConfig>): Promise<EnrichmentProviderConfig> {
     const { data, error } = await supabase
       .from('enrichment_providers_config')
-      .update(config as Record<string, unknown>)
+      .update(config as any)
       .eq('provider', provider as 'apollo' | 'hunter' | 'clearbit' | 'manual')
       .select()
       .single();

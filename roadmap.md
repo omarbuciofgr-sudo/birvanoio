@@ -1,5 +1,13 @@
 # Roadmap
 
+## Owner contact accuracy
+- [x] Return and select one owner without mixing people; persist match source/status.
+- [x] Preserve and rank phone metadata; verify/cache emails with ZeroBounce.
+- [x] Compute shared evidence-based confidence and listing freshness; use them in UI and exports.
+- [x] Add private feedback, suppression/demotion, and admin accuracy reporting.
+- [x] Preserve DNC/TCPA behavior; 55 tests, frontend/backend checks, deployment, and preview build pass.
+- [ ] Verify live provider matching, email verification, and freshness end to end (blocked: no matching signed-in preview account; no paid provider calls made).
+
 ## Owner phone DNC flagging
 - [x] Preserve provider flags and add shared phone verification, private suppression, and admin totals.
 - [x] Add badges, flagged-number warnings, default hiding, and CSV controls.

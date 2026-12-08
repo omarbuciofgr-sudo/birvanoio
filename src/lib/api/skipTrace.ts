@@ -1,7 +1,6 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { scraperBackendApi } from '@/lib/api/scraperBackend';
-import { fetchPhoneChecks } from '@/lib/phoneCompliance';
+import type { OwnerEmailDetail, OwnerPhoneDetail } from '@/lib/ownerContactTypes';
 
 export interface SkipTraceInput {
   address: string;
@@ -11,6 +10,11 @@ export interface SkipTraceInput {
   fullAddress?: string;
   /** When `apartments`, backend strips unit/APT from street before BatchData (building-level match). */
   source_platform?: string;
+  listingContactName?: string;
+  deedOwnerName?: string;
+  listingUrl?: string;
+  lastVerifiedAt?: string;
+  listingStatus?: string;
 }
 
 export interface SkipTraceResult {
@@ -19,17 +23,19 @@ export interface SkipTraceResult {
     fullName: string | null;
     firstName: string | null;
     lastName: string | null;
-    phones: Array<{
-      number: string;
-      type: string;
-      lineType?: string;
-      dnc?: boolean;
-      tcpa?: boolean;
-    }>;
-    emails: Array<{
-      address: string;
-      type?: string;
-    }>;
+    phones: OwnerPhoneDetail[];
+    emails: OwnerEmailDetail[];
+    ownerMatchSource?: 'listing_name' | 'deed_owner' | 'none';
+    ownerMatchStatus?: 'matched' | 'partial' | 'unverified' | 'entity';
+    ownerEntityName?: string | null;
+    entityContactName?: string | null;
+    listingContactName?: string | null;
+    deedOwnerName?: string | null;
+    confidenceBand?: 'High' | 'Medium' | 'Low';
+    confidenceBreakdown?: Array<{ label: string; points: number; passed: boolean }>;
+    lastVerifiedAt?: string | null;
+    listingStatus?: string;
+    providerMatched?: boolean;
     mailingAddress?: {
       street: string;
       city: string;
@@ -46,39 +52,6 @@ export interface SkipTraceResult {
   };
   error?: string;
   message?: string;
-}
-
-const SKIP_TRACE_BACKEND_TIMEOUT_MS = 35000;
-
-/**
- * Scraper backend (Railway Flask) runs BatchData with BATCHDATA_API_KEY on the server — no Supabase Edge Function required.
- * Returns null if the route is missing, times out, or the response is not valid JSON with `success`.
- */
-async function lookupViaScraperBackend(input: SkipTraceInput): Promise<SkipTraceResult | null> {
-  const base = scraperBackendApi.getBaseUrl();
-  const url = `${base}/api/skip-trace`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SKIP_TRACE_BACKEND_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-      mode: 'cors',
-      credentials: 'omit',
-      signal: controller.signal,
-    });
-    if (res.status === 404) return null;
-    const data = (await res.json().catch(() => null)) as SkipTraceResult | null;
-    if (data && typeof data === 'object' && typeof data.success === 'boolean') {
-      return data;
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function getUserAccessTokenForEdgeFunction(): Promise<string | null> {
@@ -132,13 +105,7 @@ async function lookupViaSupabaseEdgeFunction(
  */
 export const skipTraceApi = {
   async lookupOwner(input: SkipTraceInput): Promise<SkipTraceResult> {
-    const fromBackend = await lookupViaScraperBackend(input);
-    if (fromBackend !== null) {
-      const phones = fromBackend.success ? fromBackend.data?.phones?.map(p => p.number) ?? [] : [];
-      if (phones.length) await fetchPhoneChecks(phones).catch(() => console.error('[Skip Trace] Phone check unavailable'));
-      return fromBackend;
-    }
-
+    // Identity selection must happen server-side; never accept pre-merged contacts from another backend.
     const accessToken = await getUserAccessTokenForEdgeFunction();
     if (!accessToken) {
       return {

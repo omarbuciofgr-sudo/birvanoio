@@ -1801,6 +1801,31 @@ export type Database = {
           },
         ]
       }
+      email_verification_cache: {
+        Row: {
+          checked_at: string
+          email: string
+          source: string
+          status: string
+          sub_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          email: string
+          source?: string
+          status: string
+          sub_status?: string | null
+        }
+        Update: {
+          checked_at?: string
+          email?: string
+          source?: string
+          status?: string
+          sub_status?: string | null
+        }
+        Relationships: []
+      }
       enrichment_cache: {
         Row: {
           cache_key: string
@@ -2429,6 +2454,37 @@ export type Database = {
           },
         ]
       }
+      lead_feedback: {
+        Row: {
+          created_at: string
+          field: string
+          id: string
+          lead_id: string
+          reason: string
+          user_id: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          field: string
+          id?: string
+          lead_id: string
+          reason: string
+          user_id?: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          field?: string
+          id?: string
+          lead_id?: string
+          reason?: string
+          user_id?: string
+          value?: string
+        }
+        Relationships: []
+      }
       lead_follow_ups: {
         Row: {
           channel: string | null
@@ -2698,6 +2754,8 @@ export type Database = {
       }
       leads: {
         Row: {
+          all_emails: Json | null
+          all_phones: Json | null
           appointment_set_at: string | null
           business_name: string
           city: string | null
@@ -2716,14 +2774,19 @@ export type Database = {
           estimated_revenue: string | null
           id: string
           industry: string | null
+          last_verified_at: string | null
           latitude: number | null
           lead_score: number | null
           linkedin_url: string | null
           list_price: number | null
           listing_signed_at: string | null
+          listing_status: string | null
           listing_type: string | null
           longitude: number | null
           notes: string | null
+          owner_confidence_breakdown: Json | null
+          owner_match_source: string | null
+          owner_match_status: string | null
           phone: string | null
           social_profiles: Json | null
           source_url: string | null
@@ -2736,6 +2799,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          all_emails?: Json | null
+          all_phones?: Json | null
           appointment_set_at?: string | null
           business_name: string
           city?: string | null
@@ -2754,14 +2819,19 @@ export type Database = {
           estimated_revenue?: string | null
           id?: string
           industry?: string | null
+          last_verified_at?: string | null
           latitude?: number | null
           lead_score?: number | null
           linkedin_url?: string | null
           list_price?: number | null
           listing_signed_at?: string | null
+          listing_status?: string | null
           listing_type?: string | null
           longitude?: number | null
           notes?: string | null
+          owner_confidence_breakdown?: Json | null
+          owner_match_source?: string | null
+          owner_match_status?: string | null
           phone?: string | null
           social_profiles?: Json | null
           source_url?: string | null
@@ -2773,6 +2843,8 @@ export type Database = {
           zip_code?: string | null
         }
         Update: {
+          all_emails?: Json | null
+          all_phones?: Json | null
           appointment_set_at?: string | null
           business_name?: string
           city?: string | null
@@ -2791,14 +2863,19 @@ export type Database = {
           estimated_revenue?: string | null
           id?: string
           industry?: string | null
+          last_verified_at?: string | null
           latitude?: number | null
           lead_score?: number | null
           linkedin_url?: string | null
           list_price?: number | null
           listing_signed_at?: string | null
+          listing_status?: string | null
           listing_type?: string | null
           longitude?: number | null
           notes?: string | null
+          owner_confidence_breakdown?: Json | null
+          owner_match_source?: string | null
+          owner_match_status?: string | null
           phone?: string | null
           social_profiles?: Json | null
           source_url?: string | null
@@ -4063,6 +4140,7 @@ export type Database = {
           contact_form_source_url: string | null
           contact_form_url: string | null
           created_at: string
+          deed_owner_name: string | null
           domain: string
           email_evidence_snippet: string | null
           email_evidence_type: string | null
@@ -4081,13 +4159,20 @@ export type Database = {
           intent_signals_count: number | null
           is_suppressed: boolean | null
           job_id: string | null
+          last_verified_at: string | null
           latest_intent_signal: string | null
           lead_score: number | null
           lead_type: string | null
           linkedin_search_url: string | null
+          listing_contact_name: string | null
+          listing_status: string | null
           name_evidence_snippet: string | null
           name_evidence_type: string | null
           name_source_url: string | null
+          owner_confidence_breakdown: Json | null
+          owner_entity_name: string | null
+          owner_match_source: string | null
+          owner_match_status: string | null
           phone_evidence_snippet: string | null
           phone_evidence_type: string | null
           phone_line_type: string | null
@@ -4138,6 +4223,7 @@ export type Database = {
           contact_form_source_url?: string | null
           contact_form_url?: string | null
           created_at?: string
+          deed_owner_name?: string | null
           domain: string
           email_evidence_snippet?: string | null
           email_evidence_type?: string | null
@@ -4156,13 +4242,20 @@ export type Database = {
           intent_signals_count?: number | null
           is_suppressed?: boolean | null
           job_id?: string | null
+          last_verified_at?: string | null
           latest_intent_signal?: string | null
           lead_score?: number | null
           lead_type?: string | null
           linkedin_search_url?: string | null
+          listing_contact_name?: string | null
+          listing_status?: string | null
           name_evidence_snippet?: string | null
           name_evidence_type?: string | null
           name_source_url?: string | null
+          owner_confidence_breakdown?: Json | null
+          owner_entity_name?: string | null
+          owner_match_source?: string | null
+          owner_match_status?: string | null
           phone_evidence_snippet?: string | null
           phone_evidence_type?: string | null
           phone_line_type?: string | null
@@ -4212,6 +4305,7 @@ export type Database = {
           contact_form_source_url?: string | null
           contact_form_url?: string | null
           created_at?: string
+          deed_owner_name?: string | null
           domain?: string
           email_evidence_snippet?: string | null
           email_evidence_type?: string | null
@@ -4230,13 +4324,20 @@ export type Database = {
           intent_signals_count?: number | null
           is_suppressed?: boolean | null
           job_id?: string | null
+          last_verified_at?: string | null
           latest_intent_signal?: string | null
           lead_score?: number | null
           lead_type?: string | null
           linkedin_search_url?: string | null
+          listing_contact_name?: string | null
+          listing_status?: string | null
           name_evidence_snippet?: string | null
           name_evidence_type?: string | null
           name_source_url?: string | null
+          owner_confidence_breakdown?: Json | null
+          owner_entity_name?: string | null
+          owner_match_source?: string | null
+          owner_match_status?: string | null
           phone_evidence_snippet?: string | null
           phone_evidence_type?: string | null
           phone_line_type?: string | null
@@ -5800,6 +5901,14 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      contact_feedback_signals: {
+        Args: { p_values: string[] }
+        Returns: {
+          correct_reports: number
+          value: string
+          wrong_reports: number
+        }[]
+      }
       ensure_default_follow_up_plans: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -5906,6 +6015,10 @@ export type Database = {
       normalize_city_key: { Args: { p_location: string }; Returns: string }
       normalize_email: { Args: { p_email: string }; Returns: string }
       normalize_phone: { Args: { p_phone: string }; Returns: string }
+      owner_accuracy_analytics: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       phone_compliance_counts: {
         Args: Record<PropertyKey, never>
         Returns: {

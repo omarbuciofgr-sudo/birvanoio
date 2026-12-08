@@ -53,7 +53,17 @@ export function EnrichmentAnalyticsDashboard() {
       return data?.[0];
     },
   });
+  const { data: accuracy, isError: accuracyError } = useQuery({
+    queryKey: ['owner-accuracy-analytics'],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('owner_accuracy_analytics');
+      if (error) throw error;
+      return data as { by_city: Array<{ city: string; correct: number; wrong: number }>; by_week: Array<{ week: string; correct: number; wrong: number }>; bad_values: Array<{ value: string; field: string; reports: number; disconnected: number; bounced: number }> };
+    },
+  });
   const share = (flagged: number, known: number) => known ? `${(100 * flagged / known).toFixed(1)}%` : '—';
+  const accuracyRate = (correct: number, wrong: number) => correct + wrong ? `${(100 * correct / (correct + wrong)).toFixed(1)}%` : '—';
   // Fetch enrichment logs for analytics
   const { data: enrichmentLogs = [] } = useQuery({
     queryKey: ['enrichment-analytics'],
@@ -161,6 +171,16 @@ export function EnrichmentAnalyticsDashboard() {
           <div><dt>On DNC</dt><dd className="font-semibold">{share(dncCounts.on_dnc, dncCounts.dnc_known)}</dd></div>
           <div><dt>TCPA litigators</dt><dd className="font-semibold">{share(dncCounts.litigators, dncCounts.tcpa_known)}</dd></div>
         </dl> : <p className="text-sm text-muted-foreground">{dncError ? 'Phone compliance counts unavailable' : 'Loading phone compliance counts…'}</p>}</CardContent>
+      </Card>}
+      {isAdmin && <Card>
+        <CardHeader><CardTitle className="text-sm">Data accuracy</CardTitle><CardDescription>Correct versus wrong owner-contact reports by city and week. Values with reports from at least two users are demoted globally.</CardDescription></CardHeader>
+        <CardContent className="space-y-5">{accuracy ? <>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div><h3 className="mb-2 text-xs font-medium">By city</h3><div className="max-h-56 overflow-auto">{accuracy.by_city.length ? <table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="py-1">City</th><th>Correct</th><th>Wrong</th><th>Accuracy</th></tr></thead><tbody>{accuracy.by_city.map(row => <tr key={row.city} className="border-t border-border"><td className="py-1.5">{row.city}</td><td>{row.correct}</td><td>{row.wrong}</td><td>{accuracyRate(row.correct, row.wrong)}</td></tr>)}</tbody></table> : <p className="text-xs text-muted-foreground">No city feedback yet.</p>}</div></div>
+            <div><h3 className="mb-2 text-xs font-medium">By week</h3><div className="max-h-56 overflow-auto">{accuracy.by_week.length ? <table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="py-1">Week</th><th>Correct</th><th>Wrong</th><th>Accuracy</th></tr></thead><tbody>{accuracy.by_week.map(row => <tr key={row.week} className="border-t border-border"><td className="py-1.5">{row.week}</td><td>{row.correct}</td><td>{row.wrong}</td><td>{accuracyRate(row.correct, row.wrong)}</td></tr>)}</tbody></table> : <p className="text-xs text-muted-foreground">No weekly feedback yet.</p>}</div></div>
+          </div>
+          <div><h3 className="mb-2 text-xs font-medium">Most-reported bad numbers and emails</h3>{accuracy.bad_values.length ? <div className="grid gap-2 md:grid-cols-2">{accuracy.bad_values.map(row => <div key={`${row.field}-${row.value}`} className="flex items-center justify-between rounded border border-border p-2 text-xs"><span className="break-all">{row.value}</span><Badge variant="outline">{row.reports} users · {row.field}</Badge></div>)}</div> : <p className="text-xs text-muted-foreground">No values reported by two or more users.</p>}</div>
+        </> : <p className="text-sm text-muted-foreground">{accuracyError ? 'Data accuracy reporting is unavailable.' : 'Loading data accuracy…'}</p>}</CardContent>
       </Card>}
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

@@ -39,19 +39,27 @@ export function buildLeadNotes(row: Row): string {
 }
 
 export function buildLeadFromRentCast(row: Row, clientId: string) {
+  const contactsVerified = row.contact_accuracy_version === 2 && ["matched", "partial", "entity"].includes(row.owner_match_status || "");
   return {
     client_id: clientId,
     business_name: (row.address || "Unknown property").trim(),
     contact_name: row.owner_name?.trim() || null,
-    email: row.owner_email?.trim() || null,
-    phone: row.owner_phone?.trim() || null,
+    email: contactsVerified ? row.owner_email?.trim() || null : null,
+    phone: contactsVerified ? row.owner_phone?.trim() || null : null,
     city: row.city?.trim() || null,
     state: row.state?.trim() || null,
     zip_code: row.zip_code?.trim() || null,
     latitude: row.latitude ?? null,
     longitude: row.longitude ?? null,
     source_url: row.listing_url?.trim() || null,
-    lead_score: row.confidence_score ?? row.fsbo_confidence ?? null,
+    lead_score: row.skip_trace_confidence ?? 0,
+    owner_match_source: row.owner_match_source ?? "none",
+    owner_match_status: row.owner_match_status ?? "unverified",
+    owner_confidence_breakdown: row.confidence_breakdown ?? [],
+    last_verified_at: row.last_verified_at ?? null,
+    listing_status: row.listing_status ?? "unknown",
+    all_phones: contactsVerified ? row.all_phones ?? [] : [],
+    all_emails: contactsVerified ? row.all_emails ?? [] : [],
     industry: "Real Estate",
     notes: buildLeadNotes(row),
     status: "new" as const,

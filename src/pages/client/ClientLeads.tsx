@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
+import { OwnerEmail } from '@/components/owners/OwnerEmail';
+import { isNoLongerListed, ownerEmails } from '@/lib/ownerAccuracy';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -73,6 +75,7 @@ const validationColors = {
 
 export default function ClientLeads() {
   const [hideDnc, setHideDnc] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedLead, setSelectedLead] = useState<ScrapedLead | null>(null);
@@ -184,6 +187,7 @@ export default function ClientLeads() {
   };
 
   const filteredLeads = leads.filter(lead => {
+    if (!showInactive && isNoLongerListed(lead)) return false;
     if (!searchTerm) return true;
     const search = searchTerm.toLowerCase();
     return (
@@ -289,6 +293,7 @@ export default function ClientLeads() {
           <CardContent className="pt-6">
             <div className="flex flex-wrap gap-4">
               <HideDncSwitch checked={hideDnc} onChange={setHideDnc} />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />Show no longer listed</label>
               <div className="flex-1 min-w-[200px]">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -466,7 +471,7 @@ export default function ClientLeads() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
-                              <span className="truncate max-w-[150px]">{lead.best_email || '-'}</span>
+                              {ownerEmails(lead).length ? ownerEmails(lead).map(email => <OwnerEmail key={email.address} email={email} leadId={lead.id} actions={false} />) : '-'}
                               {lead.email_validation_status && lead.email_validation_status !== 'unverified' && (
                                 <Badge className={validationColors[lead.email_validation_status]} variant="outline">
                                   {lead.email_validation_status === 'verified' && <Check className="h-3 w-3" />}
@@ -476,7 +481,7 @@ export default function ClientLeads() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
-                              {lead.best_phone ? <OwnerPhone phone={lead.best_phone} hideDnc={hideDnc} blocked={!!lead.is_suppressed} /> : '-'}
+                              {lead.best_phone ? <OwnerPhone phone={lead.best_phone} phoneDetails={lead.all_phones} leadId={lead.id} hideDnc={hideDnc} blocked={!!lead.is_suppressed} /> : '-'}
                               {lead.phone_validation_status && lead.phone_validation_status !== 'unverified' && (
                                 <Badge className={validationColors[lead.phone_validation_status]} variant="outline">
                                   {lead.phone_validation_status === 'verified' && <Check className="h-3 w-3" />}

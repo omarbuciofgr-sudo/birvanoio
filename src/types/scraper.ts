@@ -115,9 +115,17 @@ export interface ScrapedLead {
   // Universal fields
   full_name: string | null;
   best_email: string | null;
-  all_emails: string[];
+  all_emails: Array<string | { address: string; status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified'; stale?: boolean; globalDemoted?: boolean }>;
   best_phone: string | null;
-  all_phones: string[];
+  all_phones: Array<string | { number: string; type?: string; score?: number; reachable?: boolean; carrier?: string; dnc?: boolean; tcpa?: boolean; lowConfidence?: boolean; globalDemoted?: boolean }>;
+  owner_match_source?: 'listing_name' | 'deed_owner' | 'none' | null;
+  owner_match_status?: 'matched' | 'partial' | 'unverified' | 'entity' | null;
+  listing_contact_name?: string | null;
+  deed_owner_name?: string | null;
+  owner_entity_name?: string | null;
+  owner_confidence_breakdown?: Array<{ label: string; points: number; passed: boolean }> | null;
+  last_verified_at?: string | null;
+  listing_status?: string | null;
   contact_form_url: string | null;
   
   // Address

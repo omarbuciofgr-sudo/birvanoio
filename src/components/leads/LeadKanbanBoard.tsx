@@ -235,7 +235,7 @@ export function LeadKanbanBoard({ leads, onLeadClick, onLeadsUpdate, realEstate 
 
     const { error } = await supabase
       .from("leads")
-      .update(updates)
+      .update(updates as any)
       .eq("id", leadId);
 
     if (error) {

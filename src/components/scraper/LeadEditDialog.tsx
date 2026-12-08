@@ -83,7 +83,7 @@ export function LeadEditDialog({ lead, open, onClose }: LeadEditDialogProps) {
 
       const { error: updateError } = await supabase
         .from('scraped_leads')
-        .update(updateData)
+        .update(updateData as any)
         .eq('id', originalLead.id);
 
       if (updateError) throw updateError;

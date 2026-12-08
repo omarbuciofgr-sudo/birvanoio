@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
+import { OwnerEmail } from '@/components/owners/OwnerEmail';
+import { isNoLongerListed, ownerEmails } from '@/lib/ownerAccuracy';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -90,6 +92,7 @@ export default function ScrapedLeads() {
   const [activeTab, setActiveTab] = useState('leads');
   const [selectedLeads, setSelectedLeads] = useState<Set<string>>(new Set());
   const [hideDnc, setHideDnc] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [jobFilter, setJobFilter] = useState<string>('all');
@@ -266,7 +269,7 @@ export default function ScrapedLeads() {
   // Server-side pagination and search: leads = current page, totalLeads = total count from DB
   const totalFiltered = totalLeads;
   const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
-  const paginatedLeads = leads;
+  const paginatedLeads = showInactive ? leads : leads.filter(lead => !isNoLongerListed(lead));
   const startRow = totalLeads === 0 ? 0 : (page - 1) * pageSize + 1;
   const endRow = totalLeads === 0 ? 0 : Math.min(page * pageSize, totalLeads);
 
@@ -349,6 +352,7 @@ export default function ScrapedLeads() {
           </div>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <HideDncSwitch checked={hideDnc} onChange={setHideDnc} />
+            <label className="flex items-center gap-2 text-xs"><Checkbox checked={showInactive} onCheckedChange={value => setShowInactive(value === true)} />Show no longer listed</label>
             <PhoneExportDialog onExport={handleExportCsv}><Button variant="outline" size="sm" disabled={!totalLeads}>Export CSV</Button></PhoneExportDialog>
           </div>
         </div>
@@ -675,11 +679,11 @@ export default function ScrapedLeads() {
                         })()}
                       </TableCell>
                       <TableCell onClick={() => setSelectedLead(lead)}>
-                        {lead.full_name || '-'}
+                        {lead.full_name || '-'}{lead.owner_match_status && <Badge variant="outline" className="ml-1 text-[9px]">{lead.owner_match_status}</Badge>}
                       </TableCell>
                       <TableCell onClick={() => setSelectedLead(lead)}>
                         <div className="flex items-center gap-2">
-                          <span className="truncate max-w-[150px]">{lead.best_email || '-'}</span>
+                          {ownerEmails(lead).length ? ownerEmails(lead).map(email => <OwnerEmail key={email.address} email={email} leadId={lead.id} actions={false} />) : '-'}
                           {lead.email_validation_status && lead.email_validation_status !== 'unverified' && (
                             <Badge className={validationColors[lead.email_validation_status]} variant="outline">
                               {lead.email_validation_status === 'verified' && <Check className="h-3 w-3" />}
@@ -689,7 +693,7 @@ export default function ScrapedLeads() {
                       </TableCell>
                       <TableCell onClick={() => setSelectedLead(lead)}>
                         <div className="flex items-center gap-2">
-                          {lead.best_phone ? <OwnerPhone phone={lead.best_phone} hideDnc={hideDnc} blocked={!!lead.is_suppressed} /> : '-'}
+                          {lead.best_phone ? <OwnerPhone phone={lead.best_phone} phoneDetails={lead.all_phones} leadId={lead.id} hideDnc={hideDnc} blocked={!!lead.is_suppressed} /> : '-'}
                           {lead.phone_validation_status && lead.phone_validation_status !== 'unverified' && (
                             <Badge className={validationColors[lead.phone_validation_status]} variant="outline">
                               {lead.phone_validation_status === 'verified' && <Check className="h-3 w-3" />}

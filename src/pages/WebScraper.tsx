@@ -18,7 +18,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { firecrawlApi } from '@/lib/api/firecrawl';
 import { skipTraceApi } from '@/lib/api/skipTrace';
-import { collectPhones, fetchPhoneChecks, normalizeUsPhone, phoneExportColumns } from '@/lib/phoneCompliance';
+import { collectPhones, fetchPhoneChecks } from '@/lib/phoneCompliance';
+import { PhoneExportDialog } from '@/components/compliance/OwnerPhone';
+import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
+import { refreshStaleListings } from '@/lib/listingFreshness';
 import OwnerIntelBadges from '@/components/realtor/OwnerIntelBadges';
 import { computeListingIntel, recordListingSnapshots, readSnapshotStore } from '@/lib/realEstateOwnerIntel';
 import { cacheRecentListings } from '@/lib/ownerIntelTasks';
@@ -544,59 +547,40 @@ type SkipTraceDataShape = {
   fullName: string | null;
   firstName: string | null;
   lastName: string | null;
-  phones: { number: string; type: string }[];
-  emails: { address: string }[];
+  phones: { number: string; type?: string; score?: number; reachable?: boolean; carrier?: string; lowConfidence?: boolean }[];
+  emails: { address: string; status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified'; stale?: boolean }[];
   confidence?: number;
+  confidenceBand?: 'High' | 'Medium' | 'Low';
+  confidenceBreakdown?: { label: string; points: number; passed: boolean }[];
+  ownerMatchSource?: 'listing_name' | 'deed_owner' | 'none';
+  ownerMatchStatus?: 'matched' | 'partial' | 'unverified' | 'entity';
+  ownerEntityName?: string | null;
+  entityContactName?: string | null;
+  listingContactName?: string | null;
+  deedOwnerName?: string | null;
+  lastVerifiedAt?: string | null;
+  listingStatus?: string;
 };
-
-/**
- * Apartments.com only: BatchData property skip-trace often has no person for rental units.
- * When the scrape already captured manager/phone, treat that as the skip-trace outcome so the button succeeds.
- */
-function apartmentsComSkipDataFromListing(listing: {
-  source_platform?: string | null;
-  owner_name?: string | null;
-  owner_phone?: string | null;
-  owner_email?: string | null;
-}): SkipTraceDataShape | undefined {
-  const sp = (listing.source_platform || '').toLowerCase();
-  if (sp !== 'apartments') return undefined;
-  const name = (ownerNameText(listing.owner_name) || '');
-  const phoneRaw = (listing.owner_phone || '').trim();
-  const email = (listing.owner_email || '').trim();
-  const digits = phoneRaw.replace(/\D/g, '');
-  const phones = digits.length >= 10 ? [{ number: phoneRaw, type: 'property_contact' }] : [];
-  const emails = email ? [{ address: email }] : [];
-  const draft: SkipTraceDataShape = {
-    fullName: name || null,
-    firstName: null,
-    lastName: null,
-    phones,
-    emails,
-    confidence: 38,
-  };
-  if (!skipTraceHasUsefulContact(draft)) return undefined;
-  return draft;
-}
 
 function mergeSkipTraceResultWithApartmentsFallback(
   listing: any,
   result: { data?: SkipTraceDataShape; success?: boolean },
 ): { data: SkipTraceDataShape; fromApartmentsListing: boolean } | undefined {
-  let data = result.data;
-  if (skipTraceHasUsefulContact(data)) {
-    return { data: data!, fromApartmentsListing: false };
-  }
-  const alt = apartmentsComSkipDataFromListing(listing);
-  if (alt) return { data: alt, fromApartmentsListing: true };
+  const data = result.data;
+  if (result.success && data && skipTraceHasUsefulContact(data)) return { data, fromApartmentsListing: false };
   return undefined;
 }
 
 /** First scraped Zillow/card contact — used when skip trace returns an assessor name that is not a private landlord. */
 function withScrapedListingContactSeed(listing: any): any {
   const n = (ownerNameText(listing.owner_name) || '');
-  if (!n || listing.scraped_listing_contact_name) return listing;
-  return { ...listing, scraped_listing_contact_name: n };
+  return {
+    ...listing,
+    scraped_listing_contact_name: listing.scraped_listing_contact_name || n || undefined,
+    listing_contact_name: listing.listing_contact_name || listing.scraped_listing_contact_name || n || undefined,
+    last_verified_at: listing.last_verified_at || listing.scraped_at || null,
+    listing_status: listing.listing_status || 'active',
+  };
 }
 
 function withScrapedListingContactSeeds(listings: any[]): any[] {
@@ -628,31 +612,48 @@ function ownerNameForByOwnerTableFilter(listing: {
   return (ownerNameText(listing.owner_name) || '');
 }
 
+function ownerAccuracyDatabaseFields(listing: any) {
+  return {
+    owner_match_source: listing.owner_match_source || 'none',
+    owner_match_status: listing.owner_match_status || 'unverified',
+    listing_contact_name: listing.listing_contact_name || listing.scraped_listing_contact_name || null,
+    deed_owner_name: listing.deed_owner_name || null,
+    owner_entity_name: listing.owner_entity_name || null,
+    owner_confidence_breakdown: listing.confidence_breakdown || [],
+    last_verified_at: listing.last_verified_at || null,
+    listing_status: listing.listing_status || 'unknown',
+  };
+}
+
 function buildListingAfterSkipTrace(
   listing: any,
   data: SkipTraceDataShape,
   sourcePlatformLower: string,
   providers: string[],
 ): any {
-  const traceName = (data.fullName && String(data.fullName).trim()) || '';
-  const listContact =
-    (listing.scraped_listing_contact_name || ownerNameText(listing.owner_name) || '').trim();
-  const strictFrbo = sourcePlatformLower === 'zillow_frbo';
-  const badAssessor =
-    !!traceName &&
-    (isQuasiPublicEntityDisplayName(traceName) ||
-      (strictFrbo && isCorporateLandlordDisplayName(traceName, true)));
-  const owner_name = badAssessor ? listContact || traceName : traceName || listContact;
+  const listContact = (data.listingContactName || listing.scraped_listing_contact_name || listing.listing_contact_name || '').trim();
+  const bestPhone = data.phones?.find(p => !p.lowConfidence)?.number || null;
+  const bestEmail = data.emails?.find(e => e.status === 'valid')?.address || data.emails?.[0]?.address || null;
   return {
     ...listing,
-    scraped_listing_contact_name: listing.scraped_listing_contact_name || listContact || undefined,
-    skip_trace_assessor_name: traceName || undefined,
-    owner_name,
-    owner_phone: data.phones?.[0]?.number || listing.owner_phone,
-    owner_email: data.emails?.[0]?.address || listing.owner_email,
-    all_phones: data.phones,
-    all_emails: data.emails,
-    skip_trace_confidence: data.confidence,
+    scraped_listing_contact_name: listContact || undefined,
+    listing_contact_name: listContact || undefined,
+    deed_owner_name: data.deedOwnerName || undefined,
+    owner_name: data.fullName || listContact || null,
+    owner_phone: bestPhone,
+    owner_email: bestEmail,
+    all_phones: data.phones || [],
+    all_emails: data.emails || [],
+    owner_match_source: data.ownerMatchSource || 'none',
+    owner_match_status: data.ownerMatchStatus || 'unverified',
+    owner_entity_name: data.ownerEntityName || null,
+    entity_contact_name: data.entityContactName || null,
+    confidence_breakdown: data.confidenceBreakdown || [],
+    confidence_band: data.confidenceBand?.toLowerCase() || 'low',
+    skip_trace_confidence: data.confidence ?? 0,
+    last_verified_at: data.lastVerifiedAt || listing.last_verified_at || listing.scraped_at || null,
+    listing_status: data.listingStatus || listing.listing_status || 'active',
+    contact_accuracy_version: 2,
     skip_trace_status: 'success' as const,
     enrichment_providers_used: providers,
   };
@@ -660,19 +661,8 @@ function buildListingAfterSkipTrace(
 
 /** If scrape already returned manager phone/name/email, mark traced so Skip Trace is not required for every row. */
 function withApartmentsListingContactPrefill(listing: any): any {
-  const sp = (listing.source_platform || '').toLowerCase();
-  if (sp !== 'apartments') return listing;
-  if (listing.skip_trace_status === 'success' || listing.skip_trace_status === 'not_found') return listing;
-  const alt = apartmentsComSkipDataFromListing(listing);
-  if (!alt) return listing;
-  return {
-    ...listing,
-    skip_trace_status: 'success' as const,
-    skip_trace_confidence: alt.confidence ?? 38,
-    enrichment_providers_used: ['apartments_listing_contact'],
-    all_phones: listing.all_phones?.length ? listing.all_phones : alt.phones,
-    all_emails: listing.all_emails?.length ? listing.all_emails : alt.emails,
-  };
+  // A property manager or leasing office is not assumed to be the owner.
+  return withScrapedListingContactSeed(listing);
 }
 
 /** Stable key so backend refetches / progressive scrape polls can merge client skip-trace state onto the same row. */
@@ -713,6 +703,14 @@ function mergeIncomingListingsWithPrevClientState(prev: any[], incoming: any[]):
         owner_email: old.owner_email ?? out.owner_email,
         all_phones: old.all_phones?.length ? old.all_phones : out.all_phones,
         all_emails: old.all_emails?.length ? old.all_emails : out.all_emails,
+        owner_match_source: old.owner_match_source,
+        owner_match_status: old.owner_match_status,
+        owner_entity_name: old.owner_entity_name,
+        entity_contact_name: old.entity_contact_name,
+        confidence_breakdown: old.confidence_breakdown,
+        contact_accuracy_version: old.contact_accuracy_version,
+        last_verified_at: old.last_verified_at || out.last_verified_at,
+        listing_status: old.listing_status || out.listing_status,
       };
     } else if (old.skip_trace_status === 'not_found') {
       out.skip_trace_status = 'not_found' as const;
@@ -2595,12 +2593,11 @@ export default function WebScraper() {
           full_name: listing.owner_name || null,
           best_email: (listing as { owner_email?: string }).owner_email || null,
           best_phone: listing.owner_phone || null,
-          all_emails: (listing as { owner_email?: string }).owner_email
-            ? [(listing as { owner_email?: string }).owner_email!]
-            : [],
-          all_phones: listing.owner_phone ? [listing.owner_phone] : [],
+          all_emails: listing.all_emails || ((listing as { owner_email?: string }).owner_email ? [(listing as { owner_email?: string }).owner_email!] : []),
+          all_phones: listing.all_phones || (listing.owner_phone ? [listing.owner_phone] : []),
           status: 'new' as const,
-          confidence_score: 50,
+          confidence_score: listing.skip_trace_confidence ?? 0,
+          ...ownerAccuracyDatabaseFields(listing),
           lead_type: 'person' as const,
           source_type: 'real_estate_scraper' as const,
           schema_data: {
@@ -3076,12 +3073,12 @@ export default function WebScraper() {
 
   const exportListingsToCSV = async (excludeDnc = true) => {
     if (reListings.length === 0) return;
-    const checks = await fetchPhoneChecks(reListings.map(l => l.owner_phone));
-    const headers = ['Address', 'Bedrooms', 'Bathrooms', 'Price', 'Days on Market', 'Favorites', 'Views', 'Listing Type', 'Property Type', 'Sq Ft', 'Year Built', 'Owner Name', 'Owner Phone', 'DNC', 'DNC checked', 'Owner Email', 'Source URL'];
-    const rows = reListings.map(l => [l.address || '', l.bedrooms || '', l.bathrooms || '', l.price || '', l.days_on_market || '', l.favorites_count || '', l.views_count || '', l.listing_type || '', l.property_type || '', l.square_feet || '', l.year_built || '', l.owner_name || '', ...phoneExportColumns(l.owner_phone, checks[normalizeUsPhone(l.owner_phone) ?? ''], excludeDnc), l.owner_email || '', l.source_url || '']);
-    const csv = [headers, ...rows].map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
-    downloadAsFile(csv, `fsbo-listings-${new Date().toISOString().split('T')[0]}.csv`);
-    toast.success('Exported listings to CSV');
+    const freshRows = await refreshStaleListings(reListings);
+    setReListings(prev => mergeIncomingListingsWithPrevClientState(prev, freshRows));
+    const result = await buildOwnerAccuracyCsv(freshRows, excludeDnc);
+    if (!result.count) { toast.info('No currently listed owners to export.'); return; }
+    downloadOwnerCsv(result.csv, `fsbo-listings-${new Date().toISOString().split('T')[0]}.csv`);
+    toast.success(`Exported ${result.count} listings${result.excludedInactive ? ` · ${result.excludedInactive} no longer listed excluded` : ''}`);
   };
 
   const handleSkipTraceListing = async (listing: any, index: number) => {
@@ -3097,7 +3094,7 @@ export default function WebScraper() {
     try {
       const parsed = skipTraceApi.parseAddress(addrLine);
       const sp = (row.source_platform || '').toLowerCase();
-      const result = await skipTraceApi.lookupOwner({ ...parsed, source_platform: sp || undefined });
+      const result = await skipTraceApi.lookupOwner({ ...parsed, source_platform: sp || undefined, listingContactName: row.scraped_listing_contact_name || row.listing_contact_name || null, deedOwnerName: row.deed_owner_name || null, listingUrl: row.listing_url || row.source_url || null, lastVerifiedAt: row.last_verified_at || row.scraped_at || null, listingStatus: row.listing_status || 'active' });
       const latest = reListingsRef.current[index] ?? row;
       const merged = mergeSkipTraceResultWithApartmentsFallback(latest, result);
       if (merged) {
@@ -3122,10 +3119,11 @@ export default function WebScraper() {
               full_name: updated.owner_name,
               best_email: updated.owner_email,
               best_phone: updated.owner_phone,
-              all_emails: updated.all_emails?.map((e: any) => e.address ?? e) ?? (updated.owner_email ? [updated.owner_email] : []),
-              all_phones: updated.all_phones?.map((p: any) => p.number ?? p) ?? (updated.owner_phone ? [updated.owner_phone] : []),
+              all_emails: updated.all_emails ?? (updated.owner_email ? [updated.owner_email] : []),
+              all_phones: updated.all_phones ?? (updated.owner_phone ? [updated.owner_phone] : []),
               status: 'new',
-              confidence_score: updated.skip_trace_confidence || 50,
+              confidence_score: updated.skip_trace_confidence ?? 0,
+              ...ownerAccuracyDatabaseFields(updated),
               lead_type: 'person',
               source_type: 'real_estate_scraper',
               schema_data: {
@@ -3210,7 +3208,7 @@ export default function WebScraper() {
         full_name: listing.owner_name, best_email: listing.owner_email, best_phone: listing.owner_phone,
         all_emails: listing.all_emails?.map((e: any) => e.address || e) || (listing.owner_email ? [listing.owner_email] : []),
         all_phones: listing.all_phones?.map((p: any) => p.number || p) || (listing.owner_phone ? [listing.owner_phone] : []),
-        status: 'new', confidence_score: listing.skip_trace_confidence || 50, lead_type: 'person', source_type: 'real_estate_scraper',
+        status: 'new', confidence_score: listing.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
         schema_data: { address: listing.address, bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, price: listing.price, days_on_market: listing.days_on_market, property_type: listing.property_type, square_feet: listing.square_feet, year_built: listing.year_built, listing_type: listing.listing_type, source_platform: listing.source_platform },
         enrichment_providers_used:
           listing.skip_trace_status === 'success'
@@ -3249,7 +3247,7 @@ export default function WebScraper() {
       try {
         const parsed = skipTraceApi.parseAddress(addrLine);
         const sp = (listing.source_platform || '').toLowerCase();
-        const result = await skipTraceApi.lookupOwner({ ...parsed, source_platform: sp || undefined });
+        const result = await skipTraceApi.lookupOwner({ ...parsed, source_platform: sp || undefined, listingContactName: listing.scraped_listing_contact_name || listing.listing_contact_name || null, deedOwnerName: listing.deed_owner_name || null, listingUrl: listing.listing_url || listing.source_url || null, lastVerifiedAt: listing.last_verified_at || listing.scraped_at || null, listingStatus: listing.listing_status || 'active' });
         const merged = mergeSkipTraceResultWithApartmentsFallback(listing, result);
         if (merged) {
           const { data, fromApartmentsListing } = merged;
@@ -3267,7 +3265,7 @@ export default function WebScraper() {
                 full_name: updated.owner_name, best_email: updated.owner_email, best_phone: updated.owner_phone,
                 all_emails: updated.all_emails?.map((e: any) => e.address ?? e) ?? (updated.owner_email ? [updated.owner_email] : []),
                 all_phones: updated.all_phones?.map((p: any) => p.number ?? p) ?? (updated.owner_phone ? [updated.owner_phone] : []),
-                status: 'new', confidence_score: updated.skip_trace_confidence || 50, lead_type: 'person', source_type: 'real_estate_scraper',
+                status: 'new', confidence_score: updated.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(updated), lead_type: 'person', source_type: 'real_estate_scraper',
                 schema_data: {
                   address: updated.address,
                   bedrooms: updated.bedrooms,
@@ -3308,9 +3306,9 @@ export default function WebScraper() {
           source_url: listing.source_url || listing.listing_url,
           address: listing.address || null,
           full_name: listing.owner_name, best_email: listing.owner_email, best_phone: listing.owner_phone,
-          all_emails: listing.all_emails?.map((e: any) => e.address || e) || (listing.owner_email ? [listing.owner_email] : []),
-          all_phones: listing.all_phones?.map((p: any) => p.number || p) || (listing.owner_phone ? [listing.owner_phone] : []),
-          status: 'new', confidence_score: listing.skip_trace_confidence || 50, lead_type: 'person', source_type: 'real_estate_scraper',
+          all_emails: listing.all_emails || (listing.owner_email ? [listing.owner_email] : []),
+          all_phones: listing.all_phones || (listing.owner_phone ? [listing.owner_phone] : []),
+          status: 'new', confidence_score: listing.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
           schema_data: { address: listing.address, bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, price: listing.price, days_on_market: listing.days_on_market, property_type: listing.property_type, square_feet: listing.square_feet, year_built: listing.year_built, listing_type: listing.listing_type, source_platform: listing.source_platform },
           enrichment_providers_used:
             listing.skip_trace_status === 'success'

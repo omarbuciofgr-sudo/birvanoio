@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ownerNameText } from "@/lib/ownerName";
-import { HideDncSwitch, OwnerPhone } from '@/components/compliance/OwnerPhone';
+import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
+import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
+import { OwnerEmail } from '@/components/owners/OwnerEmail';
+import { isNoLongerListed, ownerLeadId, ownerScore } from '@/lib/ownerAccuracy';
+import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
+import { listingNeedsFreshnessCheck, refreshStaleListings } from '@/lib/listingFreshness';
 import { collectPhones } from '@/lib/phoneCompliance';
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ListingLinkButton } from "@/components/rentcast/ListingLinkButton";
@@ -188,7 +193,7 @@ function LabelBadge({ row }: { row: RentCastListing }) {
 }
 
 function rowScore(row: RentCastListing): number {
-  return Number(row.confidence_score ?? row.fsbo_confidence ?? 0);
+  return ownerScore(row);
 }
 
 function parseReasonCodes(raw: RentCastListing["reason_codes"]): string[] {
@@ -206,6 +211,14 @@ function parseReasonCodes(raw: RentCastListing["reason_codes"]): string[] {
 
 function ownerMatchLabel(status?: string | null) {
   switch ((status || "").toLowerCase()) {
+    case "matched":
+      return "Matched";
+    case "partial":
+      return "Partial";
+    case "unverified":
+      return "Owner not verified";
+    case "entity":
+      return "Entity owner";
     case "verified":
       return "Verified";
     case "probable":
@@ -324,6 +337,8 @@ export default function RentCastListingsContent({
 }: RentCastListingsContentProps) {
   const [location, setLocation] = useState("");
   const [hideDnc, setHideDnc] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
+  const freshnessRequested = useRef(new Set<string>());
   const [searchParams, setSearchParams] = useSearchParams();
   const lookupAllowance = useOwnerLookups();
   const { actionCosts } = usePricingSettings();
@@ -450,13 +465,32 @@ export default function RentCastListingsContent({
 
   const flagsFor = (row: RentCastListing) => computeFlags(row, estimateFor(estimates, row));
 
+  // Re-check stale source pages in small parallel batches; failures remain unknown.
+  useEffect(() => {
+    const staleRows = listings.filter(row => {
+      const id = ownerRef(row);
+      if (freshnessRequested.current.has(id) || !listingNeedsFreshnessCheck(row)) return false;
+      freshnessRequested.current.add(id);
+      return true;
+    });
+    if (!staleRows.length) return;
+    let cancelled = false;
+    void refreshStaleListings(staleRows).then(updates => {
+      if (cancelled) return;
+      setListings(prev => mergeListings(prev, updates));
+      void saveSearchResults(updates, resultCity || location.trim());
+    });
+    return () => { cancelled = true; };
+  }, [listings]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const filtered = useMemo(() => {
     return listings.filter((row) => {
-      if (resultView === "best" && rowScore(row) < 60) return false;
+      if (!showInactive && isNoLongerListed(row)) return false;
+      if (resultView === "best" && row.contact_accuracy_version === 2 && rowScore(row) < 40) return false;
       if (flaggedOnly && computeFlags(row, estimateFor(estimates, row)).length === 0) return false;
       return resultCategory(row) === filter;
     });
-  }, [listings, filter, resultView, flaggedOnly, estimates]);
+  }, [listings, filter, resultView, flaggedOnly, estimates, showInactive]);
 
   const openOwner = async (row: RentCastListing) => {
     await saveSearchResults([row], row.search_location || location.trim() || "");
@@ -856,18 +890,7 @@ export default function RentCastListingsContent({
         if (existing?.id) {
           const { error } = await supabase
             .from("leads")
-            .update({
-              contact_name: payload.contact_name,
-              email: payload.email,
-              phone: payload.phone,
-              city: payload.city,
-              state: payload.state,
-              zip_code: payload.zip_code,
-              source_url: payload.source_url,
-              lead_score: payload.lead_score,
-              notes: payload.notes,
-              industry: payload.industry,
-            })
+            .update(payload)
             .eq("id", existing.id);
           if (error) throw error;
           updated += 1;
@@ -920,6 +943,18 @@ export default function RentCastListingsContent({
 
   const selectedCount = selectedIds.size;
   const likelyCount = likelyInView.length;
+
+  const onExportOwnersCsv = async (excludeDnc: boolean) => {
+    const selected = filtered.filter(row => row.rentcast_id && selectedIds.has(row.rentcast_id));
+    const chosen = selected.length ? selected : filtered;
+    const freshRows = await refreshStaleListings(chosen);
+    patchListings(freshRows);
+    await saveSearchResults(freshRows, resultCity || location.trim());
+    const result = await buildOwnerAccuracyCsv(freshRows, excludeDnc);
+    if (!result.count) { toast.info('No currently listed owners to export.'); return; }
+    downloadOwnerCsv(result.csv, `owners-${new Date().toISOString().slice(0, 10)}.csv`);
+    toast.success(`Exported ${result.count} owners${result.excludedInactive ? ` · ${result.excludedInactive} no longer listed excluded` : ''}`);
+  };
 
   const onExportLabelsCsv = () => {
     try {
@@ -1125,6 +1160,7 @@ export default function RentCastListingsContent({
             </>
           )}
           <HideDncSwitch checked={hideDnc} onChange={setHideDnc} />
+          <PhoneExportDialog onExport={onExportOwnersCsv}><Button variant="outline" disabled={!!busy || !filtered.length} className="gap-1.5"><Download className="h-4 w-4" />Export CSV</Button></PhoneExportDialog>
           <Button
             variant="outline"
             onClick={onImportSelected}
@@ -1355,6 +1391,10 @@ export default function RentCastListingsContent({
             <Checkbox className="h-6 w-6 sm:h-4 sm:w-4" checked={flaggedOnly} onCheckedChange={(v) => setFlaggedOnly(v === true)} aria-label="Show only flagged owners" />
             Flagged only (price dropped, 30+ days, above market)
           </label>
+          <label className="col-span-2 flex min-h-11 items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+            <Checkbox className="h-6 w-6 sm:h-4 sm:w-4" checked={showInactive} onCheckedChange={(v) => setShowInactive(v === true)} aria-label="Show no longer listed" />
+            Show no longer listed
+          </label>
         </div>
 
         <FreeLookupCounter />
@@ -1441,13 +1481,13 @@ export default function RentCastListingsContent({
                       <TableCell className="text-xs">{row.listing_kind === "sale" ? "Selling" : "Renting"}</TableCell>
                       <TableCell className="text-sm whitespace-nowrap">{money(row.price)}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap">{formatListedDate(row.listed_date)}</TableCell>
-                      <TableCell><Badge variant={rowScore(row) >= 70 ? "default" : "secondary"}>{rowScore(row) >= 70 ? "High" : "Medium"}</Badge></TableCell>
+                      <TableCell><OwnerConfidenceBadge row={row} leadId={ownerLeadId(row)} /></TableCell>
                       <TableCell className="text-xs max-w-[200px]">
                         <div className="truncate">{ownerNameText(row.owner_name) || "Not yet identified"}</div>
                         <div className="text-muted-foreground truncate">
-                          {row.owner_email || row.owner_mailing_address || ""}
+                          {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_email ? <OwnerEmail email={row.owner_email} actions={false} /> : row.owner_match_status === 'unverified' ? 'Contacts hidden until reviewed' : row.owner_mailing_address || ""}
                         </div>
-                        {row.owner_phone && <OwnerPhone phone={row.owner_phone} hideDnc={hideDnc} />}
+                        {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_phone && <OwnerPhone phone={row.owner_phone} phoneDetails={row.all_phones} leadId={ownerLeadId(row)} hideDnc={hideDnc} />}
                         <OwnerStatusBadges row={row} />
                         {lookupButton(row, index)}
                       </TableCell>
@@ -1500,13 +1540,13 @@ export default function RentCastListingsContent({
                     <p className="text-sm font-semibold leading-snug">{row.address || "Unknown address"}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge variant="secondary">{row.listing_kind === "sale" ? "Selling" : "Renting"}</Badge>
-                      <Badge variant={rowScore(row) >= 70 ? "default" : "outline"}>{rowScore(row) >= 70 ? "High match" : "Medium match"}</Badge>
+                      <OwnerConfidenceBadge row={row} leadId={ownerLeadId(row)} />
                       {row.imported_lead_id && <Badge variant="outline">Saved</Badge>}
                     </div>
                     <p className="mt-3 text-lg font-semibold">{money(row.price)}</p>
                     <OwnerFlagBadges flags={flagsFor(row)} className="mt-2" />
                     <ListingLinkButton row={row} className="mt-2 min-h-11" />
-                    {row.owner_phone && <OwnerPhone phone={row.owner_phone} hideDnc={hideDnc} />}
+                    {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_phone && <OwnerPhone phone={row.owner_phone} phoneDetails={row.all_phones} leadId={ownerLeadId(row)} hideDnc={hideDnc} />}
                     {lookupButton(row, index)}
                   </div>
                 </div>
@@ -1633,12 +1673,11 @@ export default function RentCastListingsContent({
                     {detailRow.owner_portfolio_count != null && (
                       <div>Owner active rentals (batch): {detailRow.owner_portfolio_count}</div>
                     )}
-                    <div>Phone: {collectPhones(detailRow.owner_phone, detailRow.all_phones).map(phone => <OwnerPhone key={phone} phone={phone} />)}</div>
-                    <div>Email: {detailRow.owner_email || "—"}</div>
+                    <div>Phone: {detailRow.contact_accuracy_version === 2 && detailRow.owner_match_status !== 'unverified' ? collectPhones(detailRow.owner_phone, detailRow.all_phones).map(phone => <OwnerPhone key={phone} phone={phone} phoneDetails={detailRow.all_phones} leadId={ownerLeadId(detailRow)} />) : 'Hidden until reviewed'}</div>
+                    <div>Email: {detailRow.contact_accuracy_version === 2 && detailRow.owner_match_status !== 'unverified' && detailRow.owner_email ? <OwnerEmail email={detailRow.owner_email} leadId={ownerLeadId(detailRow)} /> : "—"}</div>
+                    <div>Verified on: {detailRow.last_verified_at ? new Date(detailRow.last_verified_at).toLocaleString() : 'Not checked'}</div>
                     <div>Mailing: {detailRow.owner_mailing_address || "—"}</div>
-                    {detailRow.skip_trace_confidence != null && (
-                      <div>Skip-trace confidence: {detailRow.skip_trace_confidence}%</div>
-                    )}
+                    <div className="flex items-center gap-2">Contact confidence: <OwnerConfidenceBadge row={detailRow} leadId={ownerLeadId(detailRow)} /></div>
                     {detailRow.enriched_at && (
                       <div className="text-muted-foreground">
                         Enriched: {new Date(detailRow.enriched_at).toLocaleString()}

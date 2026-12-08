@@ -1,4 +1,5 @@
 import { findOwnerContact } from '@/lib/api/ownerContactLookup';
+import { useContactFeedback } from '@/hooks/useContactFeedback';
 import { ownerNameText } from "@/lib/ownerName";
 import { FreeLookupCounter } from '@/components/rentcast/FreeLookupCounter';
 import { OwnerContactSuccess } from '@/components/rentcast/OwnerContactSuccess';
@@ -152,6 +153,8 @@ export default function OwnerDetail() {
   const history = estimate?.price_history ?? [];
   const photos = row ? photosOf(row) : [];
   const dnc = !!leadInfo?.do_not_contact;
+  const phoneFeedback = useContactFeedback(leadId || externalId || undefined, 'phone', row?.owner_phone || '');
+  const emailFeedback = useContactFeedback(leadId || externalId || undefined, 'email', row?.owner_email || '');
 
   const onGetContact = async () => {
     const id = externalId || row?.rentcast_id;
@@ -200,6 +203,7 @@ export default function OwnerDetail() {
 
   const days = daysListed(row, estimate);
   const hasContact = !!(row.owner_phone || row.owner_email);
+  const contactsVerifiedForDisplay = row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified';
 
   return (
     <DashboardLayout>
@@ -240,7 +244,7 @@ export default function OwnerDetail() {
             photoUrl={photos[0] ?? null}
             leadId={leadId}
             listingId={externalId}
-            ownerEmail={row.owner_email ?? null}
+            ownerEmail={contactsVerifiedForDisplay && !emailFeedback.hidden ? row.owner_email ?? null : null}
           />
         )}
 
@@ -254,8 +258,8 @@ export default function OwnerDetail() {
               selling={!rental}
               leadId={leadId}
               listingId={externalId}
-              phone={row.owner_phone ?? null}
-              email={row.owner_email ?? null}
+              phone={contactsVerifiedForDisplay && !phoneFeedback.hidden ? row.owner_phone ?? null : null}
+              email={contactsVerifiedForDisplay && !emailFeedback.hidden ? row.owner_email ?? null : null}
             />
           </TabsContent>
           <TabsContent value="overview" className="space-y-5">
@@ -338,7 +342,7 @@ export default function OwnerDetail() {
 
           <div className="space-y-5">
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-base">Owner</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-base">Owner</CardTitle><div className="flex flex-wrap gap-2"><Badge variant="outline">{row.owner_match_status === 'matched' ? 'Matched' : row.owner_match_status === 'partial' ? 'Partial match' : row.owner_match_status === 'entity' ? 'Entity owner' : 'Owner not verified'}</Badge><Badge variant="outline">{row.listing_status === 'no_longer_listed' ? 'No longer listed' : row.last_verified_at ? `Verified ${fmtDate(row.last_verified_at)}` : 'Listing not checked'}</Badge></div></CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <p className="font-medium">{ownerNameText(row.owner_name) || "Not yet identified"}</p>
                 {hasContact ? (
@@ -418,17 +422,17 @@ export default function OwnerDetail() {
       <div className="fixed inset-x-0 z-40 grid grid-cols-3 gap-2 border-t border-border bg-background/95 px-3 py-2 backdrop-blur-xl md:hidden bottom-[calc(60px+env(safe-area-inset-bottom))]">
         {dnc ? (
           <Button size="lg" className="h-12 col-span-2" variant="outline" disabled>Do not contact</Button>
-        ) : row.owner_phone ? (
+        ) : contactsVerifiedForDisplay && !phoneFeedback.hidden && row.owner_phone ? (
           <PhoneOutreachAction phone={row.owner_phone} action="call" size="lg" className="h-12"><Phone className="h-5 w-5" />Call</PhoneOutreachAction>
         ) : (
           <Button size="lg" className="h-12" disabled><Phone className="h-5 w-5" />Call</Button>
         )}
-        {dnc ? null : row.owner_phone ? (
+        {dnc ? null : contactsVerifiedForDisplay && !phoneFeedback.hidden && row.owner_phone ? (
           <PhoneOutreachAction phone={row.owner_phone} action="text" size="lg" variant="outline" className="h-12"><Send className="h-5 w-5" />Text</PhoneOutreachAction>
         ) : (
           <Button size="lg" variant="outline" className="h-12" disabled><Send className="h-5 w-5" />Text</Button>
         )}
-        {row.owner_email ? (
+        {contactsVerifiedForDisplay && !emailFeedback.hidden && row.owner_email ? (
           <Button asChild size="lg" variant="outline" className="h-12"><a href={`mailto:${row.owner_email}`}><Mail className="h-5 w-5" />Email</a></Button>
         ) : (
           <Button size="lg" variant="outline" className="h-12" disabled><Mail className="h-5 w-5" />Email</Button>

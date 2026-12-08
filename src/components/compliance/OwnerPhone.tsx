@@ -10,6 +10,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { DNC_HELP, normalizeUsPhone, type PhoneCheck } from '@/lib/phoneCompliance';
 import { usePhoneCompliance } from '@/hooks/usePhoneCompliance';
+import { useContactFeedback } from '@/hooks/useContactFeedback';
+import { ContactFeedbackMenu } from '@/components/owners/ContactFeedbackMenu';
+import type { OwnerPhoneDetail } from '@/lib/ownerContactTypes';
 
 function checkedWarning(check?: PhoneCheck) {
   const date = check?.checked_at ? new Date(check.checked_at).toLocaleDateString() : null;
@@ -18,8 +21,9 @@ function checkedWarning(check?: PhoneCheck) {
 
 export function usePhoneWarning(phone?: string | null, blocked?: boolean) {
   const { check, pending, unavailable } = usePhoneCompliance(phone);
+  const feedback = useContactFeedback(undefined, 'phone', phone || '');
   const [confirmation, setConfirmation] = useState<{ action: 'call' | 'text'; run: () => void } | null>(null);
-  const disabled = !!(blocked || pending || unavailable || check?.suppressed || check?.tcpa_litigator);
+  const disabled = !!(blocked || pending || unavailable || feedback.hidden || check?.suppressed || check?.tcpa_litigator);
   const request = (action: 'call' | 'text', run: () => void) => {
     if (disabled || !phone) return;
     if (normalizeUsPhone(phone) && (check?.on_national_dnc || check?.status !== 'checked')) setConfirmation({ action, run });
@@ -34,7 +38,7 @@ export function usePhoneWarning(phone?: string | null, blocked?: boolean) {
       <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={disabled} onClick={() => { if (!disabled) confirmation?.run(); }}>Continue to {confirmation?.action}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>;
-  return { request, warningDialog, disabled, check };
+  return { request, warningDialog, disabled, check, feedbackHidden: feedback.hidden };
 }
 
 function PhoneBadge({ label, detail, danger }: { label: string; detail?: string; danger?: boolean }) {
@@ -45,7 +49,7 @@ function PhoneBadge({ label, detail, danger }: { label: string; detail?: string;
 }
 
 export function PhoneOutreachAction({ phone, action, blocked, children, label, ...props }: Omit<ComponentProps<typeof Button>, 'onClick' | 'asChild'> & { phone?: string | null; action: 'call' | 'text'; blocked?: boolean; children: ReactNode; label?: string }) {
-  const { check, disabled, request, warningDialog } = usePhoneWarning(phone, blocked);
+  const { check, disabled, request, warningDialog, feedbackHidden } = usePhoneWarning(phone, blocked);
   const number = normalizeUsPhone(phone);
   const dialable = number ? `+1${number}` : phone && /^\+\d{7,15}$/.test(phone) ? phone : null;
   const href = dialable ? `${action === 'call' ? 'tel' : 'sms'}:${dialable}` : null;
@@ -54,23 +58,33 @@ export function PhoneOutreachAction({ phone, action, blocked, children, label, .
     if (!href || disabled) return;
     request(action, () => window.location.assign(href));
   }}>{children}</Button>;
-  if (blocked || check?.suppressed || check?.tcpa_litigator) return null;
+  if (blocked || feedbackHidden || check?.suppressed || check?.tcpa_litigator) return null;
   return <>{content}{warningDialog}</>;
 }
 
-export function OwnerPhone({ phone, hideDnc = false, blocked = false, actions = false, large = false }: { phone: string; hideDnc?: boolean; blocked?: boolean; actions?: boolean; large?: boolean }) {
+export function OwnerPhone({ phone, hideDnc = false, blocked = false, actions = false, large = false, leadId, phoneDetails }: { phone: string; hideDnc?: boolean; blocked?: boolean; actions?: boolean; large?: boolean; leadId?: string; phoneDetails?: Array<string | OwnerPhoneDetail> | null }) {
   const { check, pending, unavailable } = usePhoneCompliance(phone);
+  const feedback = useContactFeedback(leadId, 'phone', phone);
+  const detail = phoneDetails?.find((value): value is OwnerPhoneDetail => typeof value === 'object' && !!value && value.number.replace(/\D/g, '') === phone.replace(/\D/g, ''));
+  if (feedback.hidden) return null;
   if (pending) return <span className="text-xs text-muted-foreground">Checking phone…</span>;
   if (check?.tcpa_litigator) return <div className="text-xs text-muted-foreground" title={DNC_HELP}>1 number hidden (known TCPA litigator)</div>;
   if (check?.suppressed) return <div><PhoneBadge label="Your do-not-call list" danger /></div>;
   if (blocked) return <div><PhoneBadge label="Do not contact" danger /></div>;
   const flagged = check?.on_national_dnc === true;
   const hidden = hideDnc && flagged;
+  if (detail?.lowConfidence) return <span className="text-xs text-muted-foreground">Low-confidence number hidden</span>;
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-1.5">
       {!hidden && (actions || unavailable || !normalizeUsPhone(phone) ? <span className={large ? 'break-all text-xl font-semibold' : 'break-all'}>{phone}</span> : <PhoneOutreachAction phone={phone} action="call" variant="link" size="sm" className="h-auto p-0 text-xs">{phone}</PhoneOutreachAction>)}
       {flagged && <PhoneBadge label="DNC" detail={checkedWarning(check)} danger />}
       {!flagged && check?.status !== 'checked' && <PhoneBadge label="DNC not checked" />}
+      {detail?.type && detail.type !== 'unknown' && <Badge variant="outline">{detail.type}</Badge>}
+      {detail?.reachable === true && <Badge variant="secondary">Recently active</Badge>}
+      {detail?.score != null && <Badge variant="outline" title="BatchData phone quality score">Score {detail.score}</Badge>}
+      {feedback.globallyDemoted && <Badge variant="outline">Reported inaccurate</Badge>}
+      {feedback.correct && <Badge variant="secondary">Confirmed</Badge>}
+      {leadId && !hidden && <ContactFeedbackMenu field="phone" busy={feedback.busy} onReport={feedback.report} />}
     </div>
     {!hidden && actions && <div className="flex flex-wrap gap-2">
       <PhoneOutreachAction phone={phone} action="call" className="min-h-11"><Phone className="h-4 w-4" />Call</PhoneOutreachAction>

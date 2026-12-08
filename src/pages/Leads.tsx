@@ -71,7 +71,11 @@ import { useLeadsData } from "@/hooks/useLeadsData";
 import { usePersona } from "@/hooks/usePersona";
 import DataPageSkeleton from "@/components/dashboard/DataPageSkeleton";
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
-import { fetchPhoneChecks, normalizeUsPhone, phoneExportColumns } from '@/lib/phoneCompliance';
+import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
+import { OwnerEmail } from '@/components/owners/OwnerEmail';
+import { isNoLongerListed } from '@/lib/ownerAccuracy';
+import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
+import { refreshStaleListings } from '@/lib/listingFreshness';
 
 const notesSchema = z.string().max(5000, "Notes must be less than 5000 characters");
 
@@ -103,6 +107,7 @@ type SortDir = "asc" | "desc";
 
 const Leads = () => {
   const [hideDnc, setHideDnc] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const { isRealtor } = usePersona();
@@ -190,6 +195,7 @@ const Leads = () => {
       );
     }
 
+    if (!showInactive) filtered = filtered.filter(l => !isNoLongerListed(l));
     if (statusFilter !== "all") filtered = filtered.filter(l => l.status === statusFilter);
     if (industryFilter !== "all") filtered = filtered.filter(l => l.industry === industryFilter);
     if (stateFilter !== "all") filtered = filtered.filter(l => l.state === stateFilter);
@@ -219,7 +225,7 @@ const Leads = () => {
     });
 
     return filtered;
-  }, [leads, searchQuery, statusFilter, industryFilter, stateFilter, scoreFilter, sortField, sortDir, companyFilter, activeTab]);
+  }, [leads, searchQuery, statusFilter, industryFilter, stateFilter, scoreFilter, sortField, sortDir, companyFilter, activeTab, showInactive]);
 
   // Companies aggregation
   const companies = useMemo(() => {
@@ -347,26 +353,12 @@ const Leads = () => {
   };
 
   const exportLeads = async (excludeDnc: boolean) => {
-    const rows = selectedLeads.size > 0
-      ? leads.filter(l => selectedLeads.has(l.id))
-      : filteredLeads;
-    const checks = await fetchPhoneChecks(rows.map(lead => lead.phone));
-    const csv = [
-      [isRealtor ? "Address" : "Business Name", "Contact", "Email", "Phone", "DNC", "DNC checked", "City", "State", "Industry", "Status", "Score", "Source URL", "Created"],
-      ...rows.map(l => [
-        l.business_name, l.contact_name || "", l.email || "", ...phoneExportColumns(l.phone, checks[normalizeUsPhone(l.phone) ?? ''], excludeDnc, l.do_not_contact),
-        l.city || "", l.state || "", l.industry || "", l.status,
-        l.lead_score?.toString() || "", l.source_url || "",
-        new Date(l.created_at).toLocaleDateString(),
-      ]),
-    ].map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
-
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `leads-${new Date().toISOString().split("T")[0]}.csv`; a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Exported ${rows.length} lead${rows.length === 1 ? "" : "s"}`);
+    const rows = selectedLeads.size > 0 ? leads.filter(l => selectedLeads.has(l.id)) : filteredLeads;
+    const freshRows = await refreshStaleListings(rows);
+    const result = await buildOwnerAccuracyCsv(freshRows.map(lead => ({ ...lead, all_phones: Array.isArray(lead.all_phones) ? lead.all_phones as any : [], all_emails: Array.isArray(lead.all_emails) ? lead.all_emails as any : [] })), excludeDnc);
+    if (!result.count) { toast.info('No currently listed leads to export.'); return; }
+    downloadOwnerCsv(result.csv, `leads-${new Date().toISOString().split('T')[0]}.csv`);
+    toast.success(`Exported ${result.count} lead${result.count === 1 ? '' : 's'}${result.excludedInactive ? ` · ${result.excludedInactive} no longer listed excluded` : ''}`);
   };
 
   if (loading || leadsLoading) return <DataPageSkeleton />;
@@ -413,6 +405,7 @@ const Leads = () => {
               <Upload className="w-3.5 h-3.5" /> Import
             </Button>
             <HideDncSwitch checked={hideDnc} onChange={setHideDnc} />
+            <label className="flex min-h-11 items-center gap-2 text-xs sm:min-h-0"><Checkbox checked={showInactive} onCheckedChange={value => setShowInactive(value === true)} />Show no longer listed</label>
             <PhoneExportDialog onExport={exportLeads}><Button variant="outline" size="sm" className="min-h-11 gap-1.5 text-xs sm:h-8 sm:min-h-0">
               <Download className="w-3.5 h-3.5" /> Export
             </Button></PhoneExportDialog>
@@ -764,22 +757,21 @@ const Leads = () => {
                           </TableCell>
                           {visibleColumns.contact && (
                             <TableCell className="text-sm text-muted-foreground truncate max-w-[150px]">
-                              {lead.contact_name || "—"}
+                              <span>{lead.contact_name || "—"}</span>
+                              {lead.industry === 'Real Estate' && <Badge variant="outline" className="ml-1 text-[9px]">{lead.owner_match_status || 'unverified'}</Badge>}
                             </TableCell>
                           )}
                           {visibleColumns.email && (
                             <TableCell className="hidden md:table-cell">
                               {lead.email ? (
-                                <a href={`mailto:${lead.email}`} onClick={e => e.stopPropagation()} className="text-xs text-primary hover:underline truncate block max-w-[180px]">
-                                  {lead.email}
-                                </a>
+                                <OwnerEmail email={lead.email} leadId={lead.id} actions={false} />
                               ) : <span className="text-xs text-muted-foreground">—</span>}
                             </TableCell>
                           )}
                           {visibleColumns.phone && (
                             <TableCell className="hidden lg:table-cell">
                               {lead.phone ? (
-                                <OwnerPhone phone={lead.phone} hideDnc={hideDnc} blocked={lead.do_not_contact} />
+                                <OwnerPhone phone={lead.phone} phoneDetails={lead.all_phones as any} leadId={lead.id} hideDnc={hideDnc} blocked={lead.do_not_contact} />
                               ) : <span className="text-xs text-muted-foreground">—</span>}
                             </TableCell>
                           )}
@@ -802,13 +794,13 @@ const Leads = () => {
                           </TableCell>
                           {visibleColumns.score && (
                             <TableCell onClick={(e) => e.stopPropagation()}>
-                              <LeadScoreBadge
+                              {lead.industry === 'Real Estate' ? <OwnerConfidenceBadge row={{ ...lead, skip_trace_confidence: lead.lead_score }} leadId={lead.id} /> : <LeadScoreBadge
                                 leadId={lead.id}
                                 score={lead.lead_score ?? null}
                                 onScoreUpdate={(newScore) => {
                                   setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, lead_score: newScore } : l));
                                 }}
-                              />
+                              />}
                             </TableCell>
                           )}
                           {visibleColumns.source && (
@@ -853,7 +845,8 @@ const Leads = () => {
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {details.kind && <Badge variant="secondary">{details.kind === "sale" ? "Selling" : "Renting"}</Badge>}
                         <Badge variant="outline" className={status.color}>{status.label}</Badge>
-                        {lead.phone && <OwnerPhone phone={lead.phone} hideDnc={hideDnc} blocked={lead.do_not_contact} />}
+                        {lead.phone && <OwnerPhone phone={lead.phone} phoneDetails={lead.all_phones as any} leadId={lead.id} hideDnc={hideDnc} blocked={lead.do_not_contact} />}
+                        {lead.industry === 'Real Estate' && <OwnerConfidenceBadge row={{ ...lead, skip_trace_confidence: lead.lead_score }} leadId={lead.id} />}
                         {lead.email && <Badge variant="outline">Email</Badge>}
                       </div>
                       {details.price && <p className="mt-3 text-lg font-semibold">{details.price}</p>}

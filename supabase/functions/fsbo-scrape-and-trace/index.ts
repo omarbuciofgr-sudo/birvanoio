@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { batchDataSkipTrace } from '../_shared/batchData.ts';
 import { checkPhones } from '../_shared/checkPhones.ts';
+import { accurateOwnerListingFields, lookupAccurateOwnerContact } from '../_shared/ownerContactAccuracy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,10 +41,14 @@ interface SkipTraceResult {
     fullName: string | null;
     firstName: string | null;
     lastName: string | null;
-    phones: Array<{ number: string; type: string; lineType?: string }>;
-    emails: Array<{ address: string; type?: string }>;
+    phones: Array<{ number: string; type: string; lineType?: string; score?: number; reachable?: boolean }>;
+    emails: Array<{ address: string; type?: string; status?: string }>;
     mailingAddress?: { street: string; city: string; state: string; zip: string };
     confidence?: number;
+    ownerMatchSource?: string;
+    ownerMatchStatus?: string;
+    confidenceBreakdown?: Array<{ label: string; points: number; passed: boolean }>;
+    accuracy?: any;
   };
   error?: string;
   message?: string;
@@ -69,11 +73,22 @@ interface EnrichedListing {
   source_platform?: string;
   scraped_at?: string;
   scraped_via?: string;
-  owner_name?: string;
-  owner_phone?: string;
-  owner_email?: string;
-  all_phones?: Array<{ number: string; type: string }>;
-  all_emails?: Array<{ address: string; type?: string }>;
+  owner_name?: string | null;
+  owner_phone?: string | null;
+  owner_email?: string | null;
+  all_phones?: Array<{ number: string; type: string; score?: number; reachable?: boolean; carrier?: string; dnc?: boolean; tcpa?: boolean; lowConfidence?: boolean }>;
+  all_emails?: Array<{ address: string; type?: string; status?: string; stale?: boolean }>;
+  listing_contact_name?: string;
+  scraped_listing_contact_name?: string;
+  deed_owner_name?: string;
+  owner_match_source?: string;
+  owner_match_status?: string;
+  owner_entity_name?: string;
+  entity_contact_name?: string;
+  confidence_breakdown?: Array<{ label: string; points: number; passed: boolean }>;
+  last_verified_at?: string;
+  listing_status?: string;
+  contact_accuracy_version?: number;
   skip_trace_confidence?: number;
   skip_trace_status?: 'pending' | 'success' | 'not_found' | 'error';
   skip_trace_error?: string;
@@ -1464,42 +1479,32 @@ function extractGenericListings(html: string, sourceUrl: string): EnrichedListin
   return listings;
 }
 
-// Skip trace a single address using BatchData only
-async function skipTraceAddress(address: string, _unused?: string): Promise<SkipTraceResult> {
-  if (!address || address.trim().length < 5) {
-    return { success: false, error: 'Invalid address' };
-  }
-
+// Skip trace one listing and select one identity without mixing provider persons.
+async function skipTraceAddress(listing: EnrichedListing, admin: any): Promise<SkipTraceResult> {
+  const address = listing.address || '';
+  if (!address || address.trim().length < 5) return { success: false, error: 'Invalid address' };
   const parts = address.split(',').map(p => p.trim());
-  let addressData: Record<string, string> = {};
-  
+  let addressData: { street: string; city: string; state: string; zip: string } = { street: '', city: '', state: '', zip: '' };
   if (parts.length >= 3) {
-    addressData.street = parts[0];
-    addressData.city = parts[1];
     const stateZip = parts[parts.length - 1].trim().split(/\s+/);
-    addressData.state = stateZip[0];
-    if (stateZip.length > 1) {
-      addressData.zip = stateZip[stateZip.length - 1];
-    }
+    addressData = { street: parts[0], city: parts[1], state: stateZip[0], zip: stateZip.length > 1 ? stateZip[stateZip.length - 1] : '' };
   } else if (parts.length === 2) {
-    addressData.street = parts[0];
     const stateZip = parts[1].trim().split(/\s+/);
-    addressData.city = '';
-    addressData.state = stateZip[0];
-    if (stateZip.length > 1) {
-      addressData.zip = stateZip[stateZip.length - 1];
-    }
-  } else {
-    addressData.street = address;
-  }
-
-  // Shared BatchData client (propertyAddress request format).
-  const r = await batchDataSkipTrace({ street: addressData.street, city: addressData.city, state: addressData.state, zip: addressData.zip });
+    addressData = { street: parts[0], city: '', state: stateZip[0], zip: stateZip.length > 1 ? stateZip[stateZip.length - 1] : '' };
+  } else addressData.street = address;
+  const r = await lookupAccurateOwnerContact(admin, addressData, {
+    listingContactName: listing.listing_contact_name || listing.scraped_listing_contact_name || listing.owner_name || null,
+    deedOwnerName: listing.deed_owner_name || null,
+    lastVerifiedAt: listing.last_verified_at || listing.scraped_at || null,
+    listingStatus: listing.listing_status || 'active',
+  });
   if (!r.ok) return { success: false, error: r.error || 'Skip trace failed' };
-  if (!r.matched) {
-    return { success: true, data: { fullName: null, firstName: null, lastName: null, phones: [], emails: [], confidence: 0 }, message: 'No owner information found' };
-  }
-  return { success: true, data: { fullName: r.fullName, firstName: r.firstName, lastName: r.lastName, phones: r.phones, emails: r.emails, confidence: 0 } };
+  return { success: true, data: {
+    fullName: r.fullName, firstName: r.firstName, lastName: r.lastName,
+    phones: r.phones, emails: r.emails, confidence: r.confidence.score,
+    ownerMatchSource: r.ownerMatchSource, ownerMatchStatus: r.ownerMatchStatus,
+    confidenceBreakdown: r.confidence.checks, accuracy: r,
+  }, message: r.matched ? 'Owner contact found' : 'No owner information found' };
 }
 
 // Main handler
@@ -1869,6 +1874,9 @@ Deno.serve(async (req) => {
             continue;
           }
           listing.scraped_via = usedZyte ? 'zyte' : 'firecrawl';
+          if (listing.owner_name && !listing.listing_contact_name) listing.listing_contact_name = listing.owner_name;
+          listing.last_verified_at = listing.scraped_at || new Date().toISOString();
+          listing.listing_status = listing.listing_status || 'active';
           allListings.push(listing);
         }
 
@@ -1895,10 +1903,9 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        if (listing.owner_name && listing.owner_phone) {
-          tracePhones.push({ number: listing.owner_phone }, ...(listing.all_phones ?? []));
+        if (listing.contact_accuracy_version === 2 && (listing.owner_name || listing.owner_phone)) {
+          tracePhones.push(...(listing.all_phones ?? []), ...(listing.owner_phone ? [{ number: listing.owner_phone }] : []));
           listing.skip_trace_status = 'success';
-          listing.skip_trace_confidence = 100;
           continue;
         }
 
@@ -1906,27 +1913,21 @@ Deno.serve(async (req) => {
         
         try {
           console.log(`[Skip Trace] ${listing.address}`);
-          const traceResult = await skipTraceAddress(listing.address);
+          const traceResult = await skipTraceAddress(listing, adminSupabase);
           
           if (traceResult.success && traceResult.data) {
             const data = traceResult.data;
             
-            if (data.fullName && !listing.owner_name) {
+            if (data.accuracy) Object.assign(listing, accurateOwnerListingFields(data.accuracy));
+            else {
               listing.owner_name = data.fullName;
+              listing.owner_phone = data.phones?.[0]?.number || null;
+              listing.all_phones = data.phones || [];
+              listing.owner_email = data.emails?.[0]?.address || null;
+              listing.all_emails = data.emails || [];
             }
-            
-            if (data.phones && data.phones.length > 0) {
-              tracePhones.push(...data.phones);
-              listing.owner_phone = data.phones[0].number;
-              listing.all_phones = data.phones;
-            }
-            
-            if (data.emails && data.emails.length > 0) {
-              listing.owner_email = data.emails[0].address;
-              listing.all_emails = data.emails;
-            }
-            
-            listing.skip_trace_confidence = data.confidence;
+            tracePhones.push(...(data.phones || []));
+            listing.skip_trace_confidence = data.confidence ?? 0;
             listing.skip_trace_status = 
               (data.fullName || data.phones?.length || data.emails?.length) 
                 ? 'success' 
@@ -1971,7 +1972,15 @@ Deno.serve(async (req) => {
             address: listing.address || null,
             lead_type: listing.listing_type || 'fsbo',
             status: 'new',
-            confidence_score: listing.skip_trace_confidence || null,
+            confidence_score: listing.skip_trace_confidence ?? 0,
+            owner_match_source: listing.owner_match_source || 'none',
+            owner_match_status: listing.owner_match_status || 'unverified',
+            listing_contact_name: listing.listing_contact_name || null,
+            deed_owner_name: listing.deed_owner_name || null,
+            owner_entity_name: listing.owner_entity_name || null,
+            owner_confidence_breakdown: listing.confidence_breakdown || [],
+            last_verified_at: listing.last_verified_at || null,
+            listing_status: listing.listing_status || 'unknown',
             schema_data: {
               bedrooms: listing.bedrooms,
               bathrooms: listing.bathrooms,
@@ -1988,6 +1997,9 @@ Deno.serve(async (req) => {
               source_platform: listing.source_platform,
               scraped_via: listing.scraped_via,
               skip_trace_status: listing.skip_trace_status,
+              entity_contact_name: listing.entity_contact_name,
+              contact_accuracy_version: listing.contact_accuracy_version || 2,
+              listing_contact_name: listing.listing_contact_name,
             },
           });
           savedCount++;

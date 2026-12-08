@@ -7,15 +7,18 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Download, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
 import type { ScrapedLead } from '@/types/scraper';
 import { DncExportOption } from '@/components/compliance/OwnerPhone';
-import { fetchPhoneChecks, normalizeUsPhone, phoneExportColumns } from '@/lib/phoneCompliance';
+import { collectPhones, fetchPhoneChecks, normalizeUsPhone, phoneExportColumns } from '@/lib/phoneCompliance';
+import { isNoLongerListed, ownerEmails, ownerPhones } from '@/lib/ownerAccuracy';
 
 const EXPORT_FIELDS = [
   { key: 'domain', label: 'Domain', default: true },
   { key: 'full_name', label: 'Full Name', default: true },
   { key: 'best_email', label: 'Email', default: true },
   { key: 'best_phone', label: 'Phone', default: true },
+  { key: 'phone_quality', label: 'Phone Type / Score / Activity', default: true },
   { key: 'address', label: 'Address', default: true },
   { key: 'lead_type', label: 'Lead Type', default: true },
   { key: 'lead_score', label: 'Lead Score', default: true },
@@ -23,7 +26,13 @@ const EXPORT_FIELDS = [
   { key: 'email_validation_status', label: 'Email Validation', default: false },
   { key: 'phone_validation_status', label: 'Phone Validation', default: false },
   { key: 'phone_line_type', label: 'Phone Line Type', default: false },
-  { key: 'confidence_score', label: 'Confidence Score', default: false },
+  { key: 'confidence_score', label: 'Confidence Score', default: true },
+  { key: 'owner_match_status', label: 'Owner Match', default: true },
+  { key: 'owner_match_source', label: 'Owner Match Source', default: false },
+  { key: 'all_phones', label: 'Other Phones', default: true },
+  { key: 'all_emails', label: 'Verified Emails', default: true },
+  { key: 'listing_status', label: 'Listing Status', default: true },
+  { key: 'last_verified_at', label: 'Verified On', default: true },
   { key: 'source_url', label: 'Source URL', default: false },
   { key: 'source_type', label: 'Source Type', default: false },
   { key: 'tags', label: 'Tags', default: false },
@@ -49,23 +58,37 @@ export function BulkExportDialog({ leads, selectedIds, filters }: BulkExportDial
 
   const exportMutation = useMutation({
     mutationFn: async () => {
-      let dataToExport = leads;
-      
+      let dataToExport = leads.filter(lead => !isNoLongerListed(lead));
       if (exportScope === 'selected' && selectedIds?.length) {
-        dataToExport = leads.filter(l => selectedIds.includes(l.id));
+        dataToExport = dataToExport.filter(l => selectedIds.includes(l.id));
       }
       
-      const checks = selectedFields.includes('best_phone') ? await fetchPhoneChecks(dataToExport.map(lead => lead.best_phone)) : {};
+      const checks = selectedFields.includes('best_phone') ? await fetchPhoneChecks(dataToExport.flatMap(lead => collectPhones(lead.best_phone, lead.all_phones))) : {};
+      const contactValues = [...new Set(dataToExport.flatMap(lead => [...collectPhones(lead.best_phone, lead.all_phones), ...ownerEmails(lead).map(email => email.address)]))];
+      const privateWrong = new Set<string>();
+      for (let i = 0; i < contactValues.length; i += 200) {
+        const { data } = await supabase.from('lead_feedback').select('value').in('value', contactValues.slice(i, i + 200)).neq('reason', 'correct');
+        for (const row of data ?? []) privateWrong.add(row.value);
+      }
       const fields = format === 'csv' ? [...selectedFields, 'DNC', 'DNC checked'] : selectedFields;
       const exportData = dataToExport.map(lead => {
         const row: Record<string, unknown> = {};
-        const [phone, dnc, checked] = phoneExportColumns(lead.best_phone, checks[normalizeUsPhone(lead.best_phone) ?? ''], excludeDnc, !!lead.is_suppressed);
+        const requiresReview = ((lead as any).source_type === 'real_estate_scraper' || (lead.lead_type as string) === 'fsbo' || (lead.lead_type as string) === 'frbo') && !['matched', 'partial', 'entity'].includes(lead.owner_match_status ?? '');
+        const [rawPhone, dnc, checked] = phoneExportColumns(lead.best_phone, checks[normalizeUsPhone(lead.best_phone) ?? ''], excludeDnc, !!lead.is_suppressed);
+        const phone = requiresReview || (lead.best_phone && privateWrong.has(lead.best_phone)) ? '' : rawPhone;
         const includesPhone = selectedFields.includes('best_phone');
         fields.forEach(field => {
           if (field === 'best_phone') { row[field] = phone; return; }
           if (field === 'DNC') { row[field] = includesPhone ? dnc : ''; return; }
           if (field === 'DNC checked') { row[field] = includesPhone ? checked : ''; return; }
-          const value = lead[field as keyof ScrapedLead];
+          let value = lead[field as keyof ScrapedLead] as unknown;
+          if (field === 'all_phones') value = requiresReview ? '' : ownerPhones(lead).filter(phone => phone.number !== lead.best_phone && !privateWrong.has(phone.number) && phoneExportColumns(phone.number, checks[normalizeUsPhone(phone.number) ?? ''], excludeDnc, !!lead.is_suppressed)[0]).map(phone => `${phone.number} (${phone.type || 'unknown'}${phone.score != null ? `, score ${phone.score}` : ''})`).join('; ');
+          if (field === 'all_emails') value = requiresReview ? '' : ownerEmails(lead).filter(email => !privateWrong.has(email.address)).map(email => `${email.address} (${email.status || 'unverified'})`).join('; ');
+          if (field === 'best_email' && (requiresReview || (lead.best_email && privateWrong.has(lead.best_email)))) value = '';
+          if (field === 'best_phone' && lead.best_phone) {
+            const detail = ownerPhones(lead).find(phone => phone.number === lead.best_phone);
+            if (detail) row.phone_quality = `${detail.type || 'unknown'}${detail.score != null ? ` · score ${detail.score}` : ''}${detail.reachable ? ' · recently active' : ''}`;
+          }
           if (field === 'tags' && Array.isArray(value)) {
             row[field] = value.join(', ');
           } else if (value instanceof Date) {

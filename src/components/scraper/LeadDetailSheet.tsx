@@ -12,6 +12,9 @@ import { ScrapedLead } from '@/types/scraper';
 import { FieldEvidencePanel } from './FieldEvidencePanel';
 import { OwnerPhone } from '@/components/compliance/OwnerPhone';
 import { collectPhones } from '@/lib/phoneCompliance';
+import { OwnerEmail } from '@/components/owners/OwnerEmail';
+import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
+import { ownerEmails } from '@/lib/ownerAccuracy';
 
 interface LeadDetailSheetProps {
   lead: ScrapedLead | null;
@@ -92,9 +95,7 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
                 <Badge variant="outline" className="text-[10px] h-5 capitalize">
                   {lead.status.replace('_', ' ')}
                 </Badge>
-                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${confidenceColor}`}>
-                  {lead.confidence_score}%
-                </span>
+                <OwnerConfidenceBadge row={{ skip_trace_confidence: lead.confidence_score, confidence_breakdown: lead.owner_confidence_breakdown, contact_accuracy_version: 2 }} leadId={lead.id} />
               </div>
             </div>
           </SheetHeader>
@@ -123,6 +124,7 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
                 <div className="px-3.5 py-2.5">
                   <p className="text-[10px] text-muted-foreground mb-0.5">Name</p>
                   <p className="text-sm font-medium">{lead.full_name || 'Not found'}</p>
+                  {lead.owner_match_status && <Badge variant="outline" className="mt-1">Owner match: {lead.owner_match_status}</Badge>}
                   {lead.best_contact_title && (
                     <p className="text-[11px] text-muted-foreground mt-0.5">{lead.best_contact_title}</p>
                   )}
@@ -134,20 +136,7 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
                     <p className="text-[10px] text-muted-foreground">Email</p>
                     <ValidationBadge status={lead.email_validation_status} />
                   </div>
-                  {lead.best_email ? (
-                    <a href={`mailto:${lead.best_email}`} className="text-sm font-medium text-primary hover:underline">
-                      {lead.best_email}
-                    </a>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Not found</p>
-                  )}
-                  {lead.all_emails.length > 1 && (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
-                      {lead.all_emails.filter(e => e !== lead.best_email).map((email, i) => (
-                        <span key={i} className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{email}</span>
-                      ))}
-                    </div>
-                  )}
+                  {ownerEmails(lead).length ? <div className="space-y-2">{ownerEmails(lead).map(email => <OwnerEmail key={email.address} email={email} leadId={lead.id} actions={false} />)}</div> : <p className="text-sm text-muted-foreground">Not found</p>}
                 </div>
 
                 {/* Phone */}
@@ -162,7 +151,7 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
                     </div>
                   </div>
                   {collectPhones(lead.best_phone, lead.all_phones).length ? (
-                    <div className="space-y-2">{collectPhones(lead.best_phone, lead.all_phones).map(phone => <OwnerPhone key={phone} phone={phone} />)}</div>
+                    <div className="space-y-2">{collectPhones(lead.best_phone, lead.all_phones).map(phone => <OwnerPhone key={phone} phone={phone} phoneDetails={lead.all_phones} leadId={lead.id} />)}</div>
                   ) : (
                     <p className="text-sm text-muted-foreground">Not found</p>
                   )}
