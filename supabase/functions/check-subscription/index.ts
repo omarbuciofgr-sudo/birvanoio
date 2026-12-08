@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { isDemoAccount } from "../_shared/demoAccounts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,7 +10,6 @@ const corsHeaders = {
 
 // Demo accounts that get full access
 const DEMO_EMAILS_ENV = Deno.env.get("DEMO_ACCOUNT_EMAILS") || "";
-const DEMO_EMAILS = DEMO_EMAILS_ENV.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 const log = (step: string, details?: unknown) => {
   console.log(`[CHECK-SUBSCRIPTION] ${step}${details ? ` - ${JSON.stringify(details)}` : ""}`);
@@ -48,7 +48,7 @@ serve(async (req) => {
     log("User authenticated", { userId: user.id, email });
 
     // Demo account bypass
-    if (DEMO_EMAILS.includes(email.toLowerCase())) {
+    if (isDemoAccount(email, DEMO_EMAILS_ENV)) {
       log("Demo account detected");
       return new Response(
         JSON.stringify({

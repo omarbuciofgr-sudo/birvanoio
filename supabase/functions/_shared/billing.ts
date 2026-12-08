@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { demoCreditResult } from "./demoAccounts.ts";
 
 export const AI_LIMIT_MESSAGE = "You've reached this month's AI message limit. Upgrade for more.";
 
@@ -16,6 +17,14 @@ export async function chargeCredits(
   referenceId?: string,
 ) {
   const supabase = serviceClient();
+  const configuredDemos = Deno.env.get("DEMO_ACCOUNT_EMAILS") ?? "";
+  if (configuredDemos.trim()) {
+    // The email comes from Auth, never from a caller-supplied body or metadata.
+    const { data: account, error: accountError } = await supabase.auth.admin.getUserById(userId);
+    if (accountError) throw accountError;
+    const demoResult = demoCreditResult(account.user?.email, configuredDemos);
+    if (demoResult) return demoResult;
+  }
   const { data, error } = await supabase.rpc("consume_action_credits_for_user", {
     p_user_id: userId,
     p_action_key: actionKey,

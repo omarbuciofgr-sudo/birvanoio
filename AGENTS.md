@@ -3,6 +3,7 @@
 - Derive onboarding and two-week widgets from user activity, never client flags.
 - Use shared `useLeadsData` totals on Home, My Leads, and Reports.
 - Read allowances, costs, add-ons, and AI limits from `pricing_settings`; charge successful paid actions server-side.
+- Subscription and credit actions share the server-configured demo-account predicate; resolve charging identity through Auth, never request data. Why: demo access must not require a missing paid workspace, while ordinary charging remains unchanged.
 - Enforce acceptance, suppression, voice consent, and campaign opt-out footers server-side.
 - Route lead writing through `claude-ai`; log usage, never send owner phone/email, and return editable drafts only.
 - Grant the first Find Owners search server-side through `consume-credits` and `free_search_grants`.
