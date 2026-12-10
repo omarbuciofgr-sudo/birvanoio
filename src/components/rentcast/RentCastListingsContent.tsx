@@ -70,6 +70,7 @@ import {
 } from "@/lib/api/rentcastApi";
 import { scraperBackendApi } from "@/lib/api/scraperBackend";
 import { supabase } from "@/integrations/supabase/client";
+import { pinTableView } from "@/lib/byOwnerVisibility";
 import {
   buildLeadFromRentCast,
   hasContactInfo,
@@ -100,6 +101,20 @@ const SAFE_RESULTS_ERROR = "We couldn't load your results. Please try again in a
 
 function reportAdminError(context: string, error: unknown) {
   console.error(`[Find Owners] ${context}`, error);
+}
+
+function keepTableView(row: RentCastListing, update: Partial<RentCastListing>): RentCastListing {
+  return pinTableView(row, update, resultCategory, passesBestView);
+}
+
+function passesBestView(row: RentCastListing): boolean {
+  const pinned = row as RentCastListing & { table_visible_in_best?: boolean };
+  if (pinned.table_visible_in_best !== undefined) return pinned.table_visible_in_best;
+  return !(row.contact_accuracy_version === 2 && rowScore(row) < 40);
+}
+
+function tableCategory(row: RentCastListing): FilterTab {
+  return (row as RentCastListing & { table_category?: FilterTab }).table_category ?? resultCategory(row);
 }
 
 function resultCategory(row: RentCastListing): FilterTab {
@@ -327,7 +342,7 @@ function mergeListings(
   const byId = new Map(updates.map((r) => [r.rentcast_id, r]));
   return current.map((row) => {
     const id = row.rentcast_id;
-    if (id && byId.has(id)) return { ...row, ...byId.get(id)! };
+    if (id && byId.has(id)) return keepTableView(row, byId.get(id)!);
     return row;
   });
 }
@@ -486,9 +501,9 @@ export default function RentCastListingsContent({
   const filtered = useMemo(() => {
     return listings.filter((row) => {
       if (!showInactive && isNoLongerListed(row)) return false;
-      if (resultView === "best" && row.contact_accuracy_version === 2 && rowScore(row) < 40) return false;
+      if (resultView === "best" && !passesBestView(row)) return false;
       if (flaggedOnly && computeFlags(row, estimateFor(estimates, row)).length === 0) return false;
-      return resultCategory(row) === filter;
+      return tableCategory(row) === filter;
     });
   }, [listings, filter, resultView, flaggedOnly, estimates, showInactive]);
 

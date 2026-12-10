@@ -56,6 +56,7 @@ import {
   zillowFrboDescriptionImpliesManaged,
   zillowFrboPriceImpliesManaged,
 } from '@/lib/realEstateOwnerFilter';
+import { listingPassesByOwnerVisibility, ownerNameForByOwnerTableFilter, scrapedLeadInsertFields } from '@/lib/byOwnerVisibility';
 
 /** Resolve city + state from API or client; tolerates brief 400s while typing. */
 async function resolveSearchLocation(raw: string): Promise<ReturnType<typeof normalizeLocationClient>> {
@@ -579,6 +580,7 @@ function withScrapedListingContactSeed(listing: any): any {
     ...listing,
     scraped_listing_contact_name: listing.scraped_listing_contact_name || n || undefined,
     listing_contact_name: listing.listing_contact_name || listing.scraped_listing_contact_name || n || undefined,
+    scraped_owner_email: listing.skip_trace_status === 'success' ? listing.scraped_owner_email : (listing.scraped_owner_email ?? listing.owner_email ?? null),
     last_verified_at: listing.last_verified_at || listing.scraped_at || null,
     listing_status: listing.listing_status || 'active',
   };
@@ -586,31 +588,6 @@ function withScrapedListingContactSeed(listing: any): any {
 
 function withScrapedListingContactSeeds(listings: any[]): any[] {
   return listings.map(withScrapedListingContactSeed);
-}
-
-/**
- * BatchData returns parcel/title owners (e.g. CHICAGO TRANSIT AUTHOR). For by-owner table visibility,
- * prefer the original listing contact when that assessor name is quasi-public or FRBO-corporate.
- */
-function ownerNameForByOwnerTableFilter(listing: {
-  owner_name?: string | null;
-  scraped_listing_contact_name?: string | null;
-  skip_trace_assessor_name?: string | null;
-  skip_trace_status?: string;
-  source_platform?: string | null;
-}): string {
-  const assessor = (listing.skip_trace_assessor_name || '').trim();
-  const strictFrbo = (listing.source_platform || '').toLowerCase() === 'zillow_frbo';
-  if (
-    listing.skip_trace_status === 'success' &&
-    assessor &&
-    (isQuasiPublicEntityDisplayName(assessor) ||
-      (strictFrbo && isCorporateLandlordDisplayName(assessor, true)))
-  ) {
-    const kept = (listing.scraped_listing_contact_name || '').trim();
-    if (kept) return kept;
-  }
-  return (ownerNameText(listing.owner_name) || '');
 }
 
 function ownerAccuracyDatabaseFields(listing: any) {
@@ -640,6 +617,8 @@ function buildListingAfterSkipTrace(
     ...listing,
     scraped_listing_contact_name: listContact || undefined,
     listing_contact_name: listContact || undefined,
+    scraped_owner_email: listing.skip_trace_status === 'success' ? (listing.scraped_owner_email ?? null) : (listing.scraped_owner_email ?? listing.owner_email ?? null),
+    by_owner_visible_before_enrichment: listing.skip_trace_status === 'success' ? listing.by_owner_visible_before_enrichment : listingPassesByOwnerVisibility(listing),
     deed_owner_name: data.deedOwnerName || undefined,
     owner_name: data.fullName || listContact || null,
     owner_phone: bestPhone,
@@ -697,6 +676,12 @@ function mergeIncomingListingsWithPrevClientState(prev: any[], incoming: any[]):
       out = {
         ...out,
         scraped_listing_contact_name: old.scraped_listing_contact_name || out.scraped_listing_contact_name,
+        listing_contact_name: old.listing_contact_name || out.listing_contact_name,
+        scraped_owner_email: old.scraped_owner_email ?? out.scraped_owner_email,
+        by_owner_visible_before_enrichment: old.by_owner_visible_before_enrichment,
+        deed_owner_name: old.deed_owner_name,
+        owner_source: old.owner_source,
+        confidence_band: old.confidence_band,
         skip_trace_status: 'success' as const,
         skip_trace_assessor_name: old.skip_trace_assessor_name,
         skip_trace_confidence: old.skip_trace_confidence,
@@ -748,92 +733,6 @@ function extractBackendPmMeta(
     include_pm,
     returned: returnedCount,
   };
-}
-
-/**
- * By-owner table filter: hide PM/corporate display names.
- * Uses listing contact when skip trace stored a bad assessor name (e.g. CHICAGO TRANSIT AUTHOR) so the row does not disappear.
- */
-function listingPassesByOwnerVisibility(listing: {
-  owner_name?: string | null;
-  owner_email?: string | null;
-  scraped_listing_contact_name?: string | null;
-  skip_trace_assessor_name?: string | null;
-  skip_trace_status?: string;
-  source_platform?: string | null;
-  description?: string | null;
-  address?: string | null;
-  price?: string | null;
-  hp_strict_signal?: string | null;
-  listing_url?: string | null;
-  source_url?: string | null;
-  trulia_strict_signal?: string | null;
-  ac_strict_signal?: string | null;
-}) {
-  const nameForFilter = ownerNameForByOwnerTableFilter(listing);
-  if (isQuasiPublicEntityDisplayName(nameForFilter)) return false;
-  const sp = (listing.source_platform || '').toLowerCase();
-  // Trulia FSBO: same strict table rules as rental by-owner scrapers (description / price / corporate names).
-  const strictRentalByOwner =
-    sp === 'zillow_frbo' || sp === 'hotpads' || sp === 'apartments' || sp === 'trulia';
-  if (strictRentalByOwner && sp === 'trulia') {
-    const serp = (listing as { scrape_serp_type?: string | null }).scrape_serp_type?.trim().toLowerCase();
-    if (serp === 'fsbo') return true;
-    const ts = (listing.trulia_strict_signal || '').trim().toLowerCase();
-    if (ts === 'managed') return false;
-    if (ts === 'owner') {
-      if (isCorporateLandlordDisplayName(nameForFilter, true)) return false;
-      if (truliaDescriptionImpliesAgentOrMls(listing.description)) return false;
-      if (nameForFilter.includes(' | ')) {
-        const right = nameForFilter.split('|').pop()!.trim();
-        if (
-          right.length > 2 &&
-          /\b(llc|inc\.?|corp\.?|ltd\.?|realty|real\s+estate|properties|group|brokerage|realtors?|associates)\b/i.test(
-            right,
-          )
-        ) {
-          return false;
-        }
-      }
-      return true;
-    }
-    // unknown / missing: "Name | Brokerage" from scraper merge
-    if (nameForFilter.includes(' | ')) {
-      const right = nameForFilter.split('|').pop()!.trim();
-      if (
-        right.length > 2 &&
-        /\b(llc|inc\.?|corp\.?|ltd\.?|realty|real\s+estate|properties|group|brokerage|realtors?|associates)\b/i.test(
-          right,
-        )
-      ) {
-        return false;
-      }
-    }
-    // fall through to description & corporate heuristics
-  }
-  if (strictRentalByOwner && sp === 'hotpads') {
-    const serp = (listing as { scrape_serp_type?: string | null }).scrape_serp_type?.trim().toLowerCase();
-    if (serp === 'full_city') return false;
-    const hubUrl = listing.listing_url || listing.source_url;
-    if (hotpadsListingUrlLooksBuildingHub(hubUrl)) return false;
-    const hp = (listing.hp_strict_signal || '').trim().toLowerCase();
-    if (hp === 'managed') return false;
-    // By-owner SERP: trust Hotpads feed (same rules as pipeline save — not broad PM heuristics).
-    return true;
-  }
-  if (strictRentalByOwner && sp === 'apartments') {
-    const ac = (listing.ac_strict_signal || '').trim().toLowerCase();
-    if (ac === 'managed') return false;
-    if (ac === 'owner' && !isCorporateLandlordDisplayName(nameForFilter, true)) return true;
-  }
-  if (strictRentalByOwner && rentalListingEmailIsPlatformPlaceholder(listing.owner_email)) return false;
-  if (strictRentalByOwner) {
-    if (zillowFrboDescriptionImpliesManaged(listing.description)) return false;
-    if (sp === 'trulia' && truliaDescriptionImpliesAgentOrMls(listing.description)) return false;
-    if (zillowFrboPriceImpliesManaged(listing.price)) return false;
-    if (zillowFrboAddressImpliesManagedUnitToken(listing.address)) return false;
-  }
-  return !isCorporateLandlordDisplayName(nameForFilter, strictRentalByOwner);
 }
 
 const HOTPADS_MASK_EMAIL = 'support@hotpads.com';
@@ -3119,13 +3018,7 @@ export default function WebScraper() {
               domain: updated.source_url ? new URL(updated.source_url).hostname : 'unknown',
               source_url: updated.source_url || updated.listing_url,
               address: updated.address || null,
-              full_name: updated.owner_name,
-              best_email: updated.owner_email,
-              best_phone: updated.owner_phone,
-              all_emails: updated.all_emails ?? (updated.owner_email ? [updated.owner_email] : []),
-              all_phones: updated.all_phones ?? (updated.owner_phone ? [updated.owner_phone] : []),
-              status: 'new',
-              confidence_score: updated.skip_trace_confidence ?? 0,
+              ...scrapedLeadInsertFields(updated),
               ...ownerAccuracyDatabaseFields(updated),
               lead_type: 'person',
               source_type: 'real_estate_scraper',
@@ -3208,10 +3101,7 @@ export default function WebScraper() {
         domain: listing.source_url ? new URL(listing.source_url).hostname : 'unknown',
         source_url: listing.source_url || listing.listing_url,
         address: listing.address || null,
-        full_name: listing.owner_name, best_email: listing.owner_email, best_phone: listing.owner_phone,
-        all_emails: listing.all_emails?.map((e: any) => e.address || e) || (listing.owner_email ? [listing.owner_email] : []),
-        all_phones: listing.all_phones || (listing.owner_phone ? [listing.owner_phone] : []),
-        status: 'new', confidence_score: listing.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
+        ...scrapedLeadInsertFields(listing), ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
         schema_data: { address: listing.address, bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, price: listing.price, days_on_market: listing.days_on_market, property_type: listing.property_type, square_feet: listing.square_feet, year_built: listing.year_built, listing_type: listing.listing_type, source_platform: listing.source_platform },
         enrichment_providers_used:
           listing.skip_trace_status === 'success'
@@ -3265,10 +3155,7 @@ export default function WebScraper() {
                 domain: updated.source_url ? new URL(updated.source_url).hostname : 'unknown',
                 source_url: updated.source_url || updated.listing_url,
                 address: updated.address || null,
-                full_name: updated.owner_name, best_email: updated.owner_email, best_phone: updated.owner_phone,
-                all_emails: updated.all_emails?.map((e: any) => e.address ?? e) ?? (updated.owner_email ? [updated.owner_email] : []),
-                all_phones: updated.all_phones ?? (updated.owner_phone ? [updated.owner_phone] : []),
-                status: 'new', confidence_score: updated.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(updated), lead_type: 'person', source_type: 'real_estate_scraper',
+                ...scrapedLeadInsertFields(updated), ...ownerAccuracyDatabaseFields(updated), lead_type: 'person', source_type: 'real_estate_scraper',
                 schema_data: {
                   address: updated.address,
                   bedrooms: updated.bedrooms,
@@ -3308,10 +3195,7 @@ export default function WebScraper() {
           domain: listing.source_url ? new URL(listing.source_url).hostname : 'unknown',
           source_url: listing.source_url || listing.listing_url,
           address: listing.address || null,
-          full_name: listing.owner_name, best_email: listing.owner_email, best_phone: listing.owner_phone,
-          all_emails: listing.all_emails || (listing.owner_email ? [listing.owner_email] : []),
-          all_phones: listing.all_phones || (listing.owner_phone ? [listing.owner_phone] : []),
-          status: 'new', confidence_score: listing.skip_trace_confidence ?? 0, ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
+          ...scrapedLeadInsertFields(listing), ...ownerAccuracyDatabaseFields(listing), lead_type: 'person', source_type: 'real_estate_scraper',
           schema_data: { address: listing.address, bedrooms: listing.bedrooms, bathrooms: listing.bathrooms, price: listing.price, days_on_market: listing.days_on_market, property_type: listing.property_type, square_feet: listing.square_feet, year_built: listing.year_built, listing_type: listing.listing_type, source_platform: listing.source_platform },
           enrichment_providers_used:
             listing.skip_trace_status === 'success'

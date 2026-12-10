@@ -43,7 +43,7 @@ export function buildLeadFromRentCast(row: Row, clientId: string) {
   return {
     client_id: clientId,
     business_name: (row.address || "Unknown property").trim(),
-    contact_name: row.owner_name?.trim() || null,
+    contact_name: (typeof row.owner_name === "string" ? row.owner_name.trim().slice(0, 100) : "") || null,
     email: contactsVerified ? row.owner_email?.trim() || null : null,
     phone: contactsVerified ? row.owner_phone?.trim() || null : null,
     city: row.city?.trim() || null,
@@ -52,7 +52,7 @@ export function buildLeadFromRentCast(row: Row, clientId: string) {
     latitude: row.latitude ?? null,
     longitude: row.longitude ?? null,
     source_url: row.listing_url?.trim() || null,
-    lead_score: row.skip_trace_confidence ?? 0,
+    lead_score: Number.isFinite(Number(row.skip_trace_confidence)) ? Math.max(0, Math.min(100, Math.round(Number(row.skip_trace_confidence)))) : 0,
     owner_source: row.owner_source ?? [],
     owner_match_source: row.owner_match_source ?? "none",
     owner_match_status: row.owner_match_status ?? "unverified",
