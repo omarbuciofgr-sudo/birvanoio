@@ -134,6 +134,13 @@
       "when": 1796746534314,
       "tag": "0018_lock_owner_provider_caches",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797370136165,
+      "tag": "0019_owner_provider_dashboard",
+      "breakpoints": true
     }
   ]
 }

@@ -3705,9 +3705,12 @@ export type Database = {
           cached: boolean
           cost_estimate: number
           created_at: string
+          duration_ms: number | null
           endpoint: string
+          error_kind: string | null
           id: string
           lead_id: string | null
+          outcome: string | null
           provider: string
           status: string
         }
@@ -3716,9 +3719,12 @@ export type Database = {
           cached?: boolean
           cost_estimate?: number
           created_at?: string
+          duration_ms?: number | null
           endpoint: string
+          error_kind?: string | null
           id?: string
           lead_id?: string | null
+          outcome?: string | null
           provider: string
           status?: string
         }
@@ -3726,9 +3732,12 @@ export type Database = {
           cached?: boolean
           cost_estimate?: number
           created_at?: string
+          duration_ms?: number | null
           endpoint?: string
+          error_kind?: string | null
           id?: string
           lead_id?: string | null
+          outcome?: string | null
           provider?: string
           status?: string
         }
@@ -6127,6 +6136,11 @@ export type Database = {
           cost_estimate: number
           provider: string
         }[]
+      }
+      owner_provider_dashboard: { Args: { p_days?: number }; Returns: Json }
+      owner_provider_window_stats: {
+        Args: { p_from: string; p_provider: string }
+        Returns: Json
       }
       phone_compliance_counts: {
         Args: Record<PropertyKey, never>

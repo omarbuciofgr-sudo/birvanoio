@@ -27,7 +27,7 @@ export async function tracerfySkipTrace(admin: any, address: BatchDataAddress, l
   const request = tracerfyRequest(address);
   const body = await cachedProviderCall(admin, 'tracerfy', request.endpoint, normalizedProviderKey([address.street,address.city,address.state,address.zip]), leadId, request.advanced, async () => {
     const res = await fetch(request.endpoint, { method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('TRACERFY_API_KEY')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(request.body), signal: AbortSignal.timeout(20000) });
-    if (!res.ok) throw new Error('Provider unavailable');
+    if (!res.ok) throw new Error(`http_${res.status}`);
     const data = await res.json(); if (typeof data.hit !== 'boolean') throw new Error('Invalid provider response'); return data;
   });
   return parseTracerfy(body);

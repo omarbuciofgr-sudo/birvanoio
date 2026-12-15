@@ -19,7 +19,7 @@ export async function verifyTopOwnerPhones(admin: any, phones: BatchDataPhone[],
       const url = new URL(TRESTLE_ENDPOINT);
       for (const [name,value] of Object.entries({ name: ownerName, phone: normalized, email, 'address.street_line_1': address.street, 'address.city': address.city, 'address.state_code': address.state, 'address.postal_code': address.zip, 'address.country_code':'US' })) if (value) url.searchParams.set(name,value);
       const response = await fetch(url,{headers:{'x-api-key':key},signal:AbortSignal.timeout(15000)});
-      if (!response.ok) throw new Error('Provider unavailable');
+      if (!response.ok) throw new Error(`http_${response.status}`);
       const data = await response.json(); if (!data.phone || data.error) throw new Error('Invalid provider response');
       return { nameMatch: typeof data.phone.name_match==='boolean'?data.phone.name_match:undefined, grade: typeof data.phone.contact_grade==='string'?data.phone.contact_grade.toUpperCase():undefined, activityScore: data.phone.activity_score, lineType:data.phone.line_type,isValid:typeof data.phone.is_valid==='boolean'?data.phone.is_valid:undefined,checkedAt:new Date().toISOString() };
     });

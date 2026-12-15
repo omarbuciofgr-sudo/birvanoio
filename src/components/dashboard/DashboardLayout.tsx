@@ -245,6 +245,7 @@ const DashboardLayoutInner = ({ children, fullWidth = false }: DashboardLayoutPr
     { name: "Client Orgs", href: "/admin/clients", icon: Inbox },
     { name: "API Settings", href: "/admin/api-settings", icon: Key },
     { name: "Cost Calculator", href: "/admin/cost-calculator", icon: Calculator },
+    { name: "Provider Usage", href: "/admin/provider-usage", icon: Calculator },
   ];
 
   const clientNavItems = [

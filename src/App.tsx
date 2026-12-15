@@ -30,6 +30,7 @@ import ScrapedLeads from "./pages/admin/ScrapedLeads";
 import APISettings from "./pages/admin/APISettings";
 import ScraperSettings from "./pages/admin/ScraperSettings";
 import CostCalculator from "./pages/admin/CostCalculator";
+import ProviderUsage from "./pages/admin/ProviderUsage";
 import ClientLeads from "./pages/client/ClientLeads";
 import CSVEnrichment from "./pages/CSVEnrichment";
 import ProspectSearch from "./pages/ProspectSearch";
@@ -115,6 +116,7 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
               <Route path="/admin/api-settings" element={<AdminRoute><APISettings /></AdminRoute>} />
                <Route path="/admin/scraper-settings" element={<AdminRoute><ScraperSettings /></AdminRoute>} />
                <Route path="/admin/cost-calculator" element={<AdminRoute><CostCalculator /></AdminRoute>} />
+               <Route path="/admin/provider-usage" element={<AdminRoute><ProviderUsage /></AdminRoute>} />
                <Route path="/client/leads" element={<ProtectedRoute><ClientLeads /></ProtectedRoute>} />
               <Route path="/dashboard/csv-enrichment" element={<ProtectedRoute><CSVEnrichment /></ProtectedRoute>} />
               <Route path="/dashboard/prospect-search" element={<ProtectedRoute><ProspectSearch /></ProtectedRoute>} />
