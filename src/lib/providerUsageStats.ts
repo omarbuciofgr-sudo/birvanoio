@@ -9,7 +9,10 @@ export type ProviderDaily = { day: string; provider: string; live: number; cache
 export type ProviderEndpoint = { provider: string; endpoint: string; live: number; success: number; errors: number; found: number; cost: number; avg_ms: number | null };
 export type ProviderError = { provider: string; kind: string; count: number; last_at: string };
 export type ProviderCall = { id: string; created_at: string; provider: string; endpoint: string; status: string; cached: boolean; outcome: string | null; cost: number; duration_ms: number | null; error_kind: string | null };
-export type ProviderDashboard = { generated_at: string; days: number; providers: ProviderSummary[]; daily: ProviderDaily[]; endpoints: ProviderEndpoint[]; errors: ProviderError[]; recent: ProviderCall[] };
+/** Logged outbound calls with an outcome. Answered = a person picked up (conversation, not interested, appointment set, do not call). */
+export type AnswerGroup = { group?: string; calls: number; answered: number; voicemail: number; no_answer: number; leads_called: number; leads_reached: number };
+export type AnswerStats = { total: AnswerGroup; by_source: AnswerGroup[]; by_check: AnswerGroup[] };
+export type ProviderDashboard = { generated_at: string; days: number; providers: ProviderSummary[]; daily: ProviderDaily[]; endpoints: ProviderEndpoint[]; errors: ProviderError[]; recent: ProviderCall[]; answers: AnswerStats };
 
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 
@@ -56,4 +59,21 @@ export function pivotDaily(rows: ProviderDaily[]) {
     days.set(row.day, entry);
   }
   return [...days.values()];
+}
+
+export function answerRates(g: AnswerGroup) {
+  return {
+    /** Share of logged calls where someone picked up. */
+    answerRate: ratio(g.answered, g.calls),
+    voicemailRate: ratio(g.voicemail, g.calls),
+    /** Share of called leads reached at least once. */
+    leadsReachedRate: ratio(g.leads_reached, g.leads_called),
+  };
+}
+
+export function answerGroupLabel(group: string | undefined) {
+  return ({
+    batchdata: 'BatchData', tracerfy: 'Tracerfy', both: 'BatchData + Tracerfy', other: 'Other (imported or added by hand)',
+    verified: 'Verified owner by Trestle', checked: 'Checked by Trestle, not confirmed', not_checked: 'Not checked', not_recorded: 'Not recorded (older calls)',
+  } as Record<string, string>)[group ?? ''] ?? group ?? '';
 }

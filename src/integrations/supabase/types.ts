@@ -1009,6 +1009,8 @@ export type Database = {
           lead_id: string
           next_step: string | null
           outcome: string | null
+          phone_check: string | null
+          phone_sources: string[] | null
           recording_url: string | null
           sentiment: string | null
           subject: string | null
@@ -1028,6 +1030,8 @@ export type Database = {
           lead_id: string
           next_step?: string | null
           outcome?: string | null
+          phone_check?: string | null
+          phone_sources?: string[] | null
           recording_url?: string | null
           sentiment?: string | null
           subject?: string | null
@@ -1046,6 +1050,8 @@ export type Database = {
           lead_id?: string
           next_step?: string | null
           outcome?: string | null
+          phone_check?: string | null
+          phone_sources?: string[] | null
           recording_url?: string | null
           sentiment?: string | null
           subject?: string | null
@@ -5983,6 +5989,7 @@ export type Database = {
       }
     }
     Functions: {
+      call_outcome_answered: { Args: { p_outcome: string }; Returns: boolean }
       check_chat_rate_limit: {
         Args: { session_uuid: string }
         Returns: boolean
@@ -6128,6 +6135,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      owner_phone_answer_stats: { Args: { p_from: string }; Returns: Json }
       owner_provider_daily_usage: {
         Args: Record<PropertyKey, never>
         Returns: {

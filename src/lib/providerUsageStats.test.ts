@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { formatRate, pivotDaily, providerRates, resultLabel, type ProviderWindow } from './providerUsageStats';
+import { answerGroupLabel, answerRates, formatRate, pivotDaily, providerRates, resultLabel, type ProviderWindow } from './providerUsageStats';
 
 const empty: ProviderWindow = { live: 0, cached: 0, capped: 0, success: 0, error: 0, pending: 0, hits: 0, misses: 0, name_match: 0, name_mismatch: 0, no_answer: 0, cost: 0, avg_ms: null };
 
@@ -37,5 +37,22 @@ describe('call labels and chart rows', () => {
       { day: '2026-12-10', provider: 'tracerfy', live: 7, cached: 5, errors: 0, cost: 1.3 },
       { day: '2026-12-10', provider: 'trestle', live: 15, cached: 3, errors: 0, cost: 0.45 },
     ])).toEqual([{ day: '2026-12-10', tracerfy_calls: 7, tracerfy_cost: 1.3, trestle_calls: 15, trestle_cost: 0.45 }]);
+  });
+});
+
+describe('phone answer rates', () => {
+  it('answer rate is answered calls over all logged calls; voicemail and no answer are not answered', () => {
+    const rates = answerRates({ calls: 20, answered: 5, voicemail: 6, no_answer: 9, leads_called: 10, leads_reached: 4 });
+    expect(rates.answerRate).toBe(0.25);
+    expect(rates.voicemailRate).toBe(0.3);
+    expect(rates.leadsReachedRate).toBe(0.4);
+  });
+  it('shows a dash when no calls were logged', () => {
+    const rates = answerRates({ calls: 0, answered: 0, voicemail: 0, no_answer: 0, leads_called: 0, leads_reached: 0 });
+    expect([rates.answerRate, rates.leadsReachedRate]).toEqual([null, null]);
+  });
+  it('names each phone source and check group', () => {
+    expect(answerGroupLabel('both')).toBe('BatchData + Tracerfy');
+    expect(answerGroupLabel('verified')).toBe('Verified owner by Trestle');
   });
 });

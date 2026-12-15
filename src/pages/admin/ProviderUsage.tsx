@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { supabase } from '@/integrations/supabase/client';
-import { formatMoney, formatRate, lookupLabel, pivotDaily, providerRates, resultLabel, type ProviderDashboard, type ProviderSummary } from '@/lib/providerUsageStats';
+import { answerGroupLabel, answerRates, formatMoney, formatRate, lookupLabel, pivotDaily, providerRates, resultLabel, type AnswerGroup, type AnswerStats, type ProviderDashboard, type ProviderSummary } from '@/lib/providerUsageStats';
 
 const PERIODS = [7, 14, 30];
 const PROVIDER_NAMES: Record<string, string> = { tracerfy: 'Tracerfy', trestle: 'Trestle' };
@@ -48,6 +48,44 @@ function ProviderCard({ summary, days }: { summary: ProviderSummary; days: numbe
           <Stat label="Served from saved answers" value={formatRate(period.cacheRate)} hint={`${summary.period.cached.toLocaleString()} free repeats`} />
           <Stat label="Average answer time" value={seconds(summary.period.avg_ms)} />
         </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AnswerTable({ title, firstColumn, rows }: { title: string; firstColumn: string; rows: AnswerGroup[] }) {
+  return (
+    <div className="overflow-auto">
+      <h3 className="mb-1 text-xs font-medium">{title}</h3>
+      <table className="w-full text-xs">
+        <thead><tr className="text-left text-muted-foreground"><th className="py-1.5">{firstColumn}</th><th>Calls</th><th>Answered</th><th>Voicemail</th><th>No answer</th><th>Leads reached</th></tr></thead>
+        <tbody>{rows.map(row => { const rates = answerRates(row); return <tr key={row.group} className="border-t border-border tabular-nums"><td className="py-1.5">{answerGroupLabel(row.group)}</td><td>{row.calls}</td><td>{row.answered} · {formatRate(rates.answerRate)}</td><td>{row.voicemail}</td><td>{row.no_answer}</td><td>{row.leads_reached} of {row.leads_called}</td></tr>; })}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function AnswerCard({ answers, days }: { answers: AnswerStats; days: number }) {
+  const total = answerRates(answers.total);
+  return (
+    <Card data-testid="phone-answers">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Phones actually answered</CardTitle>
+        <CardDescription>From call outcomes logged by all users in the last {days} days. Answered means a person picked up: Conversation, Not interested, Appointment set or Do not call. Voicemail and No answer do not count.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {answers.total.calls > 0 ? <>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            <Stat label="Calls answered" value={formatRate(total.answerRate)} hint={`${answers.total.answered} of ${answers.total.calls} calls`} />
+            <Stat label="Leads reached" value={formatRate(total.leadsReachedRate)} hint={`${answers.total.leads_reached} of ${answers.total.leads_called} leads called`} />
+            <Stat label="Went to voicemail" value={formatRate(total.voicemailRate)} hint={`${answers.total.voicemail} calls`} />
+            <Stat label="No answer" value={String(answers.total.no_answer)} hint="calls" />
+          </dl>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <AnswerTable title="By where the phone came from" firstColumn="Phone source" rows={answers.by_source} />
+            <AnswerTable title="By Trestle phone check" firstColumn="Check at time of call" rows={answers.by_check} />
+          </div>
+        </> : <p className="text-sm text-muted-foreground">No call outcomes were logged in this period. Each call logged in Call Tracking or Follow-Ups is counted here.</p>}
       </CardContent>
     </Card>
   );
@@ -108,7 +146,7 @@ export default function ProviderUsage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold">Provider usage</h1>
-            <p className="text-sm text-muted-foreground">Tracerfy and Trestle calls, estimated spend and how often each provider answers. Days run midnight to midnight UTC, matching the daily caps.</p>
+            <p className="text-sm text-muted-foreground">Tracerfy and Trestle calls, estimated spend, how often each provider answers and how often the phones they return are picked up. Days run midnight to midnight UTC, matching the daily caps.</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex rounded-md border border-border p-0.5" role="group" aria-label="Period">
@@ -128,6 +166,8 @@ export default function ProviderUsage() {
           </p>
 
           <div className="grid gap-4 lg:grid-cols-2">{data.providers.map(p => <ProviderCard key={p.provider} summary={p} days={days} />)}</div>
+
+          {data.answers && <AnswerCard answers={data.answers} days={days} />}
 
           {!hasCalls && <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No Tracerfy or Trestle calls have been recorded yet. They appear here as soon as an owner lookup needs them.</p>}
 
