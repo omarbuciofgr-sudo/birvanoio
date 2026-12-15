@@ -388,7 +388,7 @@ export default function LeadDetail() {
           <div>
             <Tabs defaultValue="activity">
               <TabsList className="h-8">
-                <TabsTrigger value="activity" className="text-xs gap-1"><Sparkles className="w-3 h-3" /> Activity</TabsTrigger>
+                <TabsTrigger value="activity" className="text-xs gap-1"><Sparkles className="w-3 h-3" /> Follow-up</TabsTrigger>
                 <TabsTrigger value="emails" className="text-xs gap-1"><Mail className="w-3 h-3" /> Emails ({emails.length})</TabsTrigger>
                 <TabsTrigger value="calls" className="text-xs gap-1"><PhoneCall className="w-3 h-3" /> Calls ({voiceCalls.length + callLogs.length})</TabsTrigger>
                 <TabsTrigger value="sms" className="text-xs gap-1"><MessageSquare className="w-3 h-3" /> SMS ({sms.length})</TabsTrigger>

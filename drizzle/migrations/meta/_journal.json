@@ -155,6 +155,13 @@
       "when": 1797370774572,
       "tag": "0021_dialed_call_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797371380867,
+      "tag": "0022_notes_are_not_contact",
+      "breakpoints": true
     }
   ]
 }

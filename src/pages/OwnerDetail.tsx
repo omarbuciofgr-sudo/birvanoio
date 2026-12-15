@@ -28,6 +28,7 @@ import {
 } from "@/lib/ownerFlags";
 import { normalizeAddressKey } from "@/lib/rentcast/mapRentCastToLead";
 import { SetFollowUp } from "@/components/leads/SetFollowUp";
+import { LeadActivityTimeline } from "@/components/leads/LeadActivityTimeline";
 import { LogContactButton } from "@/components/leads/LogContactButton";
 import { CallScriptDialog } from "@/components/playbook/CallScriptDialog";
 import { OwnerScripts } from "@/components/rentcast/OwnerScripts";
@@ -257,7 +258,11 @@ export default function OwnerDetail() {
           <TabsList className="h-9">
             <TabsTrigger value="overview" className="text-xs">Overview</TabsTrigger>
             <TabsTrigger value="scripts" className="text-xs">Scripts</TabsTrigger>
+            {leadId && <TabsTrigger value="follow-up" className="text-xs">Follow-up</TabsTrigger>}
           </TabsList>
+          {leadId && <TabsContent value="follow-up">
+            <Card><CardContent className="p-4"><LeadActivityTimeline leadId={leadId} maxHeight="640px" /></CardContent></Card>
+          </TabsContent>}
           <TabsContent value="scripts">
             <OwnerScripts
               selling={!rental}
