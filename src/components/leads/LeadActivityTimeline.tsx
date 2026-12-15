@@ -30,7 +30,7 @@ function itemIcon(item: TimelineItem) {
 const stageLabel = (status?: string | null) => LEAD_STAGES.find((s) => s.value === status)?.label ?? (status ? status.replace(/_/g, " ") : "—");
 
 function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
-  return <div className="border-l-2 border-border pl-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`text-sm font-semibold capitalize ${alert ? "text-destructive" : ""}`}>{value}</dd>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>;
+  return <div className="border-l-2 border-border pl-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`text-sm font-semibold ${alert ? "text-destructive" : ""}`}>{value}</dd>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>;
 }
 
 /** A lead's follow-up view: where it stands, what is due next, and every call, message, note and follow-up in order. */

@@ -54,7 +54,7 @@ export function buildLeadTimeline(input: { logs: TimelineLog[]; followUps: Timel
   }
   const upcoming: OpenFollowUp[] = [];
   for (const f of input.followUps) {
-    if (f.done_at) items.push({ id: f.id, kind: "followup", day: localDay(f.done_at), at: f.done_at, title: "Follow-up completed", detail: clean(f.note), meta: [`Was due ${f.due_date}`] });
+    if (f.done_at) items.push({ id: f.id, kind: "followup", day: localDay(f.done_at), at: f.done_at, title: "Follow-up completed", detail: clean(f.note), meta: [`Was due ${new Date(`${f.due_date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`] });
     else upcoming.push({ id: f.id, due_date: f.due_date, note: f.note, overdue: f.due_date < input.today });
   }
   if (input.leadCreatedAt) items.push({ id: "lead-created", kind: "milestone", day: localDay(input.leadCreatedAt), at: input.leadCreatedAt, title: "Added to your leads", meta: [] });
