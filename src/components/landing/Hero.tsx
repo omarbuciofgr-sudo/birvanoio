@@ -28,7 +28,7 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
 
           {/* Headline — no fade-in to keep LCP fast */}
           <h1 className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-foreground">
-            Find homeowners selling or renting on their own, before other agents do.
+            Find homeowners selling or renting on their own.
           </h1>
 
           {/* Subheadline */}
