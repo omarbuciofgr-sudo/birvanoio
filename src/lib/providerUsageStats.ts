@@ -11,7 +11,9 @@ export type ProviderError = { provider: string; kind: string; count: number; las
 export type ProviderCall = { id: string; created_at: string; provider: string; endpoint: string; status: string; cached: boolean; outcome: string | null; cost: number; duration_ms: number | null; error_kind: string | null };
 /** Logged outbound calls with an outcome. Answered = a person picked up (conversation, not interested, appointment set, do not call). */
 export type AnswerGroup = { group?: string; calls: number; answered: number; voicemail: number; no_answer: number; leads_called: number; leads_reached: number };
-export type AnswerStats = { total: AnswerGroup; by_source: AnswerGroup[]; by_check: AnswerGroup[] };
+/** One logged call, linked to its lead. Only the last four digits of the phone leave the server. */
+export type AnswerCall = { id: string; created_at: string; call_date: string | null; lead_id: string; lead_name: string | null; owner_name: string | null; phone_last4: string | null; dialed: boolean; source_group: string; check_group: string; outcome: string; answered: boolean; duration_seconds: number | null };
+export type AnswerStats = { total: AnswerGroup; by_source: AnswerGroup[]; by_check: AnswerGroup[]; recent?: AnswerCall[] };
 export type ProviderDashboard = { generated_at: string; days: number; providers: ProviderSummary[]; daily: ProviderDaily[]; endpoints: ProviderEndpoint[]; errors: ProviderError[]; recent: ProviderCall[]; answers: AnswerStats };
 
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);

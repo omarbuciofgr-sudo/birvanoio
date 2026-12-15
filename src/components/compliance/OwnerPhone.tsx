@@ -48,7 +48,7 @@ function PhoneBadge({ label, detail, danger }: { label: string; detail?: string;
   </Tooltip>;
 }
 
-export function PhoneOutreachAction({ phone, action, blocked, children, label, ...props }: Omit<ComponentProps<typeof Button>, 'onClick' | 'asChild'> & { phone?: string | null; action: 'call' | 'text'; blocked?: boolean; children: ReactNode; label?: string }) {
+export function PhoneOutreachAction({ phone, action, blocked, children, label, onStart, ...props }: Omit<ComponentProps<typeof Button>, 'onClick' | 'asChild'> & { phone?: string | null; action: 'call' | 'text'; blocked?: boolean; children: ReactNode; label?: string; /** Runs just before the dialer or messaging app opens, after any warning is confirmed. */ onStart?: () => void }) {
   const { check, disabled, request, warningDialog, feedbackHidden } = usePhoneWarning(phone, blocked);
   const number = normalizeUsPhone(phone);
   const dialable = number ? `+1${number}` : phone && /^\+\d{7,15}$/.test(phone) ? phone : null;
@@ -56,7 +56,7 @@ export function PhoneOutreachAction({ phone, action, blocked, children, label, .
   const content = <Button {...props} aria-label={label} disabled={props.disabled || disabled || !href} onKeyDown={e => e.stopPropagation()} onClick={e => {
     e.stopPropagation();
     if (!href || disabled) return;
-    request(action, () => window.location.assign(href));
+    request(action, () => { onStart?.(); window.location.assign(href); });
   }}>{children}</Button>;
   if (blocked || feedbackHidden || check?.suppressed || check?.tcpa_litigator) return null;
   return <>{content}{warningDialog}</>;

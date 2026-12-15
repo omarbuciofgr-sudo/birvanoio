@@ -1002,6 +1002,7 @@ export type Database = {
           client_id: string
           content: string | null
           created_at: string
+          dialed_phone: string | null
           direction: string | null
           duration_seconds: number | null
           follow_up_date: string | null
@@ -1023,6 +1024,7 @@ export type Database = {
           client_id: string
           content?: string | null
           created_at?: string
+          dialed_phone?: string | null
           direction?: string | null
           duration_seconds?: number | null
           follow_up_date?: string | null
@@ -1043,6 +1045,7 @@ export type Database = {
           client_id?: string
           content?: string | null
           created_at?: string
+          dialed_phone?: string | null
           direction?: string | null
           duration_seconds?: number | null
           follow_up_date?: string | null
@@ -6104,6 +6107,8 @@ export type Database = {
       log_tracked_call: {
         Args: {
           p_call_date?: string
+          p_dialed_phone?: string
+          p_duration_seconds?: number
           p_follow_up_date?: string
           p_lead_id: string
           p_next_step?: string
@@ -6150,6 +6155,7 @@ export type Database = {
         Args: { p_from: string; p_provider: string }
         Returns: Json
       }
+      owner_recent_tracked_calls: { Args: { p_from: string }; Returns: Json }
       phone_compliance_counts: {
         Args: Record<PropertyKey, never>
         Returns: {

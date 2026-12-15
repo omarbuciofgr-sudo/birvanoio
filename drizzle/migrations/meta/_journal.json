@@ -148,6 +148,13 @@
       "when": 1797370541910,
       "tag": "0020_phone_answer_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797370774572,
+      "tag": "0021_dialed_call_tracking",
+      "breakpoints": true
     }
   ]
 }

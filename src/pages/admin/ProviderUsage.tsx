@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format, parseISO } from 'date-fns';
@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
+import { OUTCOMES } from '@/lib/playbook';
+import { formatCallLength } from '@/lib/callTracking';
 import { supabase } from '@/integrations/supabase/client';
-import { answerGroupLabel, answerRates, formatMoney, formatRate, lookupLabel, pivotDaily, providerRates, resultLabel, type AnswerGroup, type AnswerStats, type ProviderDashboard, type ProviderSummary } from '@/lib/providerUsageStats';
+import { answerGroupLabel, answerRates, formatMoney, formatRate, lookupLabel, pivotDaily, providerRates, resultLabel, type AnswerCall, type AnswerGroup, type AnswerStats, type ProviderDashboard, type ProviderSummary } from '@/lib/providerUsageStats';
 
 const PERIODS = [7, 14, 30];
 const PROVIDER_NAMES: Record<string, string> = { tracerfy: 'Tracerfy', trestle: 'Trestle' };
@@ -65,6 +68,29 @@ function AnswerTable({ title, firstColumn, rows }: { title: string; firstColumn:
   );
 }
 
+const shortLabel = (group: string) => ({ other: 'Other', not_checked: 'Not checked', verified: 'Verified owner', checked: 'Checked, not confirmed', not_recorded: 'Not recorded' } as Record<string, string>)[group] ?? answerGroupLabel(group);
+
+function AnswerCalls({ calls }: { calls: AnswerCall[] }) {
+  return (
+    <div className="overflow-auto" data-testid="answer-calls">
+      <h3 className="mb-1 text-xs font-medium">Latest logged calls</h3>
+      <table className="w-full text-xs">
+        <thead><tr className="text-left text-muted-foreground"><th className="py-1.5">Logged</th><th>Lead</th><th>Phone called</th><th>Phone source</th><th>Trestle check</th><th>Outcome</th><th>Length</th></tr></thead>
+        <tbody>{calls.map(call => <tr key={call.id} className="border-t border-border">
+          <td className="py-1.5 tabular-nums">{format(parseISO(call.created_at), 'MMM d, h:mm a')}</td>
+          <td><Link to={`/dashboard/leads/${call.lead_id}`} className="text-primary hover:underline">{call.lead_name || 'Open lead'}</Link>{call.owner_name && <span className="text-muted-foreground"> · {call.owner_name}</span>}</td>
+          <td className="tabular-nums">{call.phone_last4 ? `••${call.phone_last4}` : '—'}{!call.dialed && call.phone_last4 && <span className="text-muted-foreground"> (main phone)</span>}</td>
+          <td>{shortLabel(call.source_group)}</td>
+          <td>{shortLabel(call.check_group)}</td>
+          <td><Badge variant={call.answered ? 'default' : 'secondary'}>{OUTCOMES.find(item => item.key === call.outcome)?.label ?? call.outcome}</Badge></td>
+          <td className="tabular-nums">{formatCallLength(call.duration_seconds) || '—'}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="mt-2 text-xs text-muted-foreground">"Main phone" means the call was logged without dialing from Call Tracking, so the lead's main number is assumed.</p>
+    </div>
+  );
+}
+
 function AnswerCard({ answers, days }: { answers: AnswerStats; days: number }) {
   const total = answerRates(answers.total);
   return (
@@ -85,6 +111,7 @@ function AnswerCard({ answers, days }: { answers: AnswerStats; days: number }) {
             <AnswerTable title="By where the phone came from" firstColumn="Phone source" rows={answers.by_source} />
             <AnswerTable title="By Trestle phone check" firstColumn="Check at time of call" rows={answers.by_check} />
           </div>
+          {!!answers.recent?.length && <AnswerCalls calls={answers.recent} />}
         </> : <p className="text-sm text-muted-foreground">No call outcomes were logged in this period. Each call logged in Call Tracking or Follow-Ups is counted here.</p>}
       </CardContent>
     </Card>
