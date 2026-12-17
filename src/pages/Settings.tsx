@@ -13,7 +13,8 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { z } from "zod";
-import { Phone, Mail, Info, User, Zap, MessageSquare, Clock, Send, RotateCcw, AlertCircle, Play } from "lucide-react";
+import { Phone, Mail, Info, User, Zap, MessageSquare, Clock, Send, RotateCcw, AlertCircle, Play, Download } from "lucide-react";
+import { InstallAppButton } from "@/components/AppInstall";
 import { WebhookIntegrations } from "@/components/integrations/WebhookIntegrations";
 import GoogleCalendarCard from "@/components/settings/GoogleCalendarCard";
 import GmailCard from "@/components/settings/GmailCard";
@@ -270,6 +271,20 @@ const Settings = () => {
             </Card>
 
             <WorkspaceFocusCard />
+
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-foreground">
+                  <Download className="h-4 w-4" />
+                  Install Brivano
+                </CardTitle>
+                <CardDescription>Add Brivano to your phone or computer for one-tap access to your workspace.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <InstallAppButton className="w-full sm:w-auto" />
+                <p className="text-xs text-muted-foreground">Use the same account and data. If your browser does not offer installation, the button shows step-by-step instructions.</p>
+              </CardContent>
+            </Card>
 
             {isRealtor && <BookingLinkCard userId={user.id} />}
             {isRealtor && <DailyGoalsSettingsCard userId={user.id} />}

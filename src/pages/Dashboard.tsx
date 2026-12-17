@@ -403,7 +403,13 @@ const Dashboard = () => {
     lost: "bg-destructive/10 text-destructive",
   };
 
-  // Quick actions for executive shortcuts
+  // Phone shortcuts focus on daily real-estate work; desktop shortcuts stay unchanged.
+  const phoneQuickActions = isRealtor ? [
+    { label: "Find Owners", icon: Search, href: "/dashboard/scraper?tab=real-estate", color: "text-primary bg-primary/10" },
+    { label: "My Leads", icon: Users, href: "/dashboard/leads", color: "text-primary bg-primary/10" },
+    { label: "Log a Call", icon: Phone, href: "/dashboard/call-tracking", color: "text-primary bg-primary/10" },
+    { label: "Follow-Ups", icon: Calendar, href: "/dashboard/follow-ups", color: "text-primary bg-primary/10" },
+  ] : null;
   const quickActions = [
     { label: "Find Prospects", icon: Search, href: "/dashboard/scraper", color: "text-primary bg-primary/10" },
     { label: "New Campaign", icon: Mail, href: "/dashboard/campaigns", color: "text-purple-500 bg-purple-500/10" },
@@ -413,23 +419,42 @@ const Dashboard = () => {
 
   const sections: Record<WidgetId, JSX.Element> = {
     quickActions: (
-      <div className="grid grid-cols-4 gap-3">
-        {quickActions.map(action => (
-          <Link
-            key={action.label}
-            to={action.href}
-            className="flex items-center gap-3 p-3.5 rounded-xl border border-border/40 bg-card/80 hover:bg-card hover:shadow-md hover:border-border/80 transition-all group"
-          >
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${action.color} group-hover:scale-105 transition-transform`}>
-              <action.icon className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <span className="text-xs font-semibold">{action.label}</span>
-              <ArrowRight className="h-3 w-3 text-muted-foreground/0 group-hover:text-muted-foreground transition-colors inline-block ml-1" />
-            </div>
-          </Link>
-        ))}
-      </div>
+      <>
+        <div className="grid grid-cols-2 gap-2.5 md:hidden">
+          {(phoneQuickActions ?? quickActions).map(action => (
+            <Link
+              key={action.label}
+              to={action.href}
+              className="group flex min-h-[108px] flex-col items-start justify-between gap-3 rounded-xl border border-border/50 bg-card/80 p-4 transition-all hover:border-border/80 hover:bg-card hover:shadow-md"
+            >
+              <div className={`h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${action.color} group-hover:scale-105 transition-transform`}>
+                <action.icon className="h-5 w-5" />
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-sm font-semibold">{action.label}</span>
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+              </div>
+            </Link>
+          ))}
+        </div>
+        <div className="hidden grid-cols-4 gap-3 md:grid">
+          {quickActions.map(action => (
+            <Link
+              key={action.label}
+              to={action.href}
+              className="flex items-center gap-3 p-3.5 rounded-xl border border-border/40 bg-card/80 hover:bg-card hover:shadow-md hover:border-border/80 transition-all group"
+            >
+              <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${action.color} group-hover:scale-105 transition-transform`}>
+                <action.icon className="h-4 w-4" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold">{action.label}</span>
+                <ArrowRight className="h-3 w-3 text-muted-foreground/0 group-hover:text-muted-foreground transition-colors inline-block ml-1" />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </>
     ),
     kpis: (
       savedLeadCount < 5 ? (
@@ -765,17 +790,17 @@ const Dashboard = () => {
       <OnboardingTour />
       <div className="space-y-6">
         {/* Executive Header */}
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
+            <h1 className="text-[1.65rem] leading-tight font-semibold tracking-tight md:text-2xl">
               Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}{user.email ? `, ${user.email.split('@')[0]}` : ''}
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Here's your pipeline summary for {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" asChild>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" className="hidden gap-1.5 text-xs h-8 md:inline-flex" asChild>
               <Link to="/dashboard/billing">
                 <DollarSign className="h-3.5 w-3.5" />
                 {credits.isLoading ? "Credits" : `${credits.remaining === Infinity ? "Unlimited" : credits.remaining.toLocaleString()} credits`}
@@ -788,17 +813,17 @@ const Dashboard = () => {
               onMove={layout.move}
               onReset={layout.reset}
             />
-            <AskAssistantButton className="h-8" />
+            <AskAssistantButton className="hidden h-8 md:inline-flex" />
             {isRealtor ? (
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => navigate("/dashboard/results")}>
+              <Button variant="outline" size="sm" className="hidden gap-1.5 text-xs h-8 md:inline-flex" onClick={() => navigate("/dashboard/results")}>
                 <BarChart3 className="h-3.5 w-3.5" /> My Results
               </Button>
             ) : (
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => navigate("/dashboard/reports")}>
+              <Button variant="outline" size="sm" className="hidden gap-1.5 text-xs h-8 md:inline-flex" onClick={() => navigate("/dashboard/reports")}>
                 <BarChart3 className="h-3.5 w-3.5" /> Reports
               </Button>
             )}
-            <Button size="sm" className="gap-1.5 text-xs h-8" onClick={() => navigate("/dashboard/leads")}>
+            <Button size="sm" className="h-11 gap-1.5 text-xs md:h-8" onClick={() => navigate("/dashboard/leads")}>
               <Plus className="h-3.5 w-3.5" /> Add Lead
             </Button>
           </div>

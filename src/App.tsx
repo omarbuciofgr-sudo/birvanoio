@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { AppInstallProvider } from "@/components/AppInstall";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -70,6 +71,7 @@ const queryClient = new QueryClient();
 const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
   <div ref={ref} style={{ display: "contents" }}>
   <ThemeProvider attribute="class" defaultTheme="light">
+    <AppInstallProvider>
     <QueryClientProvider client={queryClient}>
       <SubscriptionProvider>
         <TooltipProvider>
@@ -144,6 +146,7 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
         </TooltipProvider>
       </SubscriptionProvider>
     </QueryClientProvider>
+    </AppInstallProvider>
   </ThemeProvider>
   </div>
 ));

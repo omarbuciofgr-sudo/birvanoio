@@ -2,11 +2,30 @@
   "name": "Brivano",
   "short_name": "Brivano",
   "description": "Find owners, manage leads, and run real estate outreach from one place.",
+  "id": "/dashboard",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
+  "categories": ["business", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Find Owners",
+      "url": "/dashboard/scraper?tab=real-estate",
+      "icons": [{ "src": "/brivano-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My Leads",
+      "url": "/dashboard/leads",
+      "icons": [{ "src": "/brivano-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Follow-Ups",
+      "url": "/dashboard/follow-ups",
+      "icons": [{ "src": "/brivano-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     { "src": "/brivano-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/brivano-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

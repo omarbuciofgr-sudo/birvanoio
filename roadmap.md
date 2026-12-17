@@ -125,6 +125,10 @@
 - [x] Verify signed-in browser-visible compliance states (blocked: no preview account access)
 
 ## Real Estate mobile experience
+- [x] Add persistent native/manual install controls and Settings instructions for every signed-in user
+- [x] Extend bottom navigation to all signed-in users and simplify mobile Home actions
+- [x] Verify iPhone instructions, role-aware navigation, 375px/390px overflow, unchanged desktop shortcuts, 107 tests, and build health
+- [ ] Verify the native Android prompt and physical-phone installation (requires the published site and a device)
 - [x] Replace the phone sidebar with Home, Find Owners, My Leads, Outreach, and More tabs
 - [x] Render Find Owners and My Leads as stacked phone cards while preserving desktop tables
 - [x] Add pinned Call, Text, and Email actions to owner details on phones

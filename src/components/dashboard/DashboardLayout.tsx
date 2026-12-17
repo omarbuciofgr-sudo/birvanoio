@@ -255,7 +255,7 @@ const DashboardLayoutInner = ({ children, fullWidth = false }: DashboardLayoutPr
   const sidebarWidth = sidebarCollapsed ? "w-[68px]" : "w-64";
 
   return (
-    <div className={`min-h-screen bg-background ${isRealtor && !isAdmin ? "real-estate-mobile-shell" : ""}`}>
+    <div className={`min-h-screen bg-background mobile-app-shell ${isRealtor && !isAdmin ? "real-estate-mobile-shell" : ""}`}>
       <PersonaSetupDialog
         open={needsSetup}
         initialRole={persona.role}
@@ -538,15 +538,18 @@ const DashboardLayoutInner = ({ children, fullWidth = false }: DashboardLayoutPr
       {/* Main content */}
       <div className={`transition-all duration-200 ${sidebarCollapsed ? 'lg:pl-[68px]' : 'lg:pl-64'}`}>
         {/* Top bar */}
-        <header className="sticky top-0 z-30 min-h-14 bg-background/80 backdrop-blur-xl border-b border-border/60">
-          <div className="flex flex-wrap items-center justify-between min-h-14 gap-2 px-4 py-1 lg:px-6">
-            <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 min-h-14 bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl border-b border-border/60 md:pt-0">
+          <div className="flex flex-wrap items-center justify-between min-h-14 gap-2 px-3 py-1 sm:px-4 lg:px-6">
+            <div className="flex items-center gap-2 sm:gap-3">
               <button
                 className={`${isRealtor && !isAdmin ? "hidden md:flex lg:hidden" : "lg:hidden"} min-h-11 min-w-11 items-center justify-center -ml-2 text-muted-foreground hover:text-foreground rounded-md hover:bg-muted transition-colors`}
                 onClick={() => setSidebarOpen(true)}
               >
                 <Menu className="w-5 h-5" />
               </button>
+              <Link to="/dashboard" aria-label="Brivano home" className="flex h-11 w-11 items-center justify-center md:hidden">
+                <img src={brivanoIcon} alt="" className="h-8 w-8 object-contain dark:invert" />
+              </Link>
               {/* Breadcrumb-style page title */}
               <div className="hidden sm:flex items-center gap-1.5 text-sm">
                 <span className="text-muted-foreground">Brivano</span>
@@ -565,17 +568,17 @@ const DashboardLayoutInner = ({ children, fullWidth = false }: DashboardLayoutPr
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
               <AssistantTopButton />
               <NotificationBell />
-              <ThemeToggle />
+              <div className="hidden md:block"><ThemeToggle /></div>
               <RemainingCredits />
             </div>
           </div>
         </header>
 
         {/* Page content */}
-        <main className={`min-w-0 overflow-x-hidden p-4 ${isRealtor && !isAdmin ? "pb-24" : "pb-4"} md:pb-4 lg:p-6 ${fullWidth ? '' : 'max-w-[1600px]'} mx-auto`}>{children}</main>
+        <main className={`min-w-0 overflow-x-hidden p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-4 lg:p-6 ${fullWidth ? '' : 'max-w-[1600px]'} mx-auto`}>{children}</main>
       </div>
 
-      {isRealtor && !isAdmin && <MobileRealEstateNav onSignOut={handleSignOut} />}
+      <MobileRealEstateNav onSignOut={handleSignOut} isRealtor={isRealtor} isAdmin={isAdmin} isClient={isClient} allowedNav={allowedNav} />
 
       {!location.pathname.startsWith('/client') && <AssistantPanel />}
     </div>

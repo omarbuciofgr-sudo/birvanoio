@@ -25,11 +25,11 @@ export default function CustomizeOverviewSheet({ order, hidden, onToggle, onMove
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8">
+        <Button variant="outline" size="sm" className="h-11 gap-1.5 text-xs md:h-8">
           <LayoutGrid className="h-3.5 w-3.5" /> Customize
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-[400px] sm:w-[440px] overflow-y-auto">
+      <SheetContent className="w-[calc(100%-1rem)] max-w-[440px] overflow-y-auto sm:w-[440px]">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Settings2 className="h-4 w-4" /> Customize Overview
