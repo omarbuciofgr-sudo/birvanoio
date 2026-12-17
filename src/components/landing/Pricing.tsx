@@ -227,8 +227,8 @@ const Pricing = React.forwardRef<HTMLDivElement>(function Pricing(_props, ref) {
             const usage = usageFor(plan.name);
             const allFeatures = [
               `${usage.credits.toLocaleString()} credits/seat/month`,
-              `About ${usage.searches.toLocaleString()} city searches/mo`,
-              `About ${usage.ownerLookups.toLocaleString()} owner contact lookups`,
+              `${usage.searches.toLocaleString()} city searches/mo`,
+              `${usage.ownerLookups.toLocaleString()} owner contact lookups`,
               `${usage.aiMessages.toLocaleString()} AI-written messages/month`,
               ...plan.features,
             ];
