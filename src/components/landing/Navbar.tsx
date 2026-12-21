@@ -13,9 +13,9 @@ const Navbar = React.forwardRef<HTMLElement>(function Navbar(_props, ref) {
   const navigate = useNavigate();
 
   const navLinks = [
-    { name: "AI Features", href: "#services" },
+    { name: "AI Features", href: "/features" },
     { name: "How It Works", href: "#how-it-works" },
-    { name: "Pricing", href: "#pricing" },
+    { name: "Pricing", href: "/pricing" },
   ];
 
   const scrollToSection = (href: string) => {
@@ -47,7 +47,13 @@ const Navbar = React.forwardRef<HTMLElement>(function Navbar(_props, ref) {
               </DropdownMenuContent>
             </DropdownMenu>
             {navLinks.map((link) => (
-              <Button
+              link.href.startsWith("/") ? <Link
+                key={link.name}
+                to={link.href}
+                className="text-muted-foreground hover:text-foreground transition-colors text-sm font-normal"
+              >
+                {link.name}
+              </Link> : <Button
                 variant="ghost"
                 size="sm"
                 key={link.name}
@@ -101,7 +107,14 @@ const Navbar = React.forwardRef<HTMLElement>(function Navbar(_props, ref) {
         <div id="mobile-site-menu" className="md:hidden bg-background border-b border-border max-h-[calc(100dvh-3.5rem)] overflow-y-auto">
           <div className="px-4 py-4 space-y-3">
             {navLinks.map((link) => (
-              <Button
+              link.href.startsWith("/") ? <Link
+                key={link.name}
+                to={link.href}
+                onClick={() => setIsOpen(false)}
+                className="flex min-h-11 w-full items-center text-muted-foreground hover:text-foreground text-sm font-normal px-4"
+              >
+                {link.name}
+              </Link> : <Button
                 variant="ghost"
                 key={link.name}
                 onClick={() => scrollToSection(link.href)}

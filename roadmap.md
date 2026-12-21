@@ -1,5 +1,12 @@
 # Roadmap
 
+## Public-page discoverability (December 21)
+- [x] Read Search Console sitemap status and five requested URL index records.
+- [x] Link Features/Pricing in desktop and phone menus; add the requested footer links.
+- [x] Redirect /home to / in the browser and date the homepage navigation change; preserve unchanged dates.
+- [x] Desktop/phone navigation, browser redirect, nine-URL sitemap, and build health pass.
+- [ ] Publish these changes (requires publishing approval).
+
 ## Provider accuracy waterfall
 - [x] Add Tracerfy backup and Trestle verification with single-owner merging and scoring.
 - [x] Add service-only caches, atomic daily caps, usage logs, and admin spend controls.

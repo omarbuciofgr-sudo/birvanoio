@@ -81,6 +81,7 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
             <AppErrorBoundary>
             <Routes>
               <Route path="/" element={<Index />} />
+              <Route path="/home" element={<Navigate to="/" replace />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/pricing" element={<PublicInfo kind="pricing" />} />
               <Route path="/about" element={<PublicInfo kind="about" />} />
