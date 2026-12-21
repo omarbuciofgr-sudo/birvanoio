@@ -64,6 +64,8 @@ import Playbook from "./pages/Playbook";
 import CallTracking from "./pages/CallTracking";
 import FollowUps from "./pages/FollowUps";
 import PublicInfo from "./pages/PublicInfo";
+import OwnerAudiencePage from "./pages/OwnerAudiencePage";
+import { NoIndex } from "./components/Seo";
 
 
 const queryClient = new QueryClient();
@@ -93,8 +95,8 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
               <Route path="/dashboard/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
               <Route path="/dashboard/leads/:id" element={<ProtectedRoute><LeadDetail /></ProtectedRoute>} />
               <Route path="/dashboard/owners/:ref" element={<ProtectedRoute><OwnerDetail /></ProtectedRoute>} />
-              <Route path="/oauth/google-calendar/return" element={<GoogleCalendarReturn />} />
-              <Route path="/oauth/gmail/return" element={<GmailReturn />} />
+              <Route path="/oauth/google-calendar/return" element={<><NoIndex /><GoogleCalendarReturn /></>} />
+              <Route path="/oauth/gmail/return" element={<><NoIndex /><GmailReturn /></>} />
               <Route path="/dashboard/deals" element={<ProtectedRoute><RealtorDeals /></ProtectedRoute>} />
               <Route path="/dashboard/marketing" element={<ProtectedRoute><Marketing /></ProtectedRoute>} />
               <Route path="/dashboard/accounts" element={<ProtectedRoute><Accounts /></ProtectedRoute>} />
@@ -126,8 +128,8 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
               <Route path="/dashboard/automations" element={<ProtectedRoute><Automations /></ProtectedRoute>} />
               <Route path="/dashboard/results" element={<ProtectedRoute><MyResults /></ProtectedRoute>} />
               <Route path="/dashboard/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
-              <Route path="/checkout/success" element={<ProtectedRoute><CheckoutSuccess /></ProtectedRoute>} />
-              <Route path="/checkout/cancel" element={<ProtectedRoute><CheckoutCancel /></ProtectedRoute>} />
+              <Route path="/checkout/success" element={<ProtectedRoute><NoIndex /><CheckoutSuccess /></ProtectedRoute>} />
+              <Route path="/checkout/cancel" element={<ProtectedRoute><NoIndex /><CheckoutCancel /></ProtectedRoute>} />
               <Route path="/dashboard/ai-agents" element={<ProtectedRoute><AIAgents /></ProtectedRoute>} />
               <Route path="/dashboard/signals" element={<ProtectedRoute><Signals /></ProtectedRoute>} />
               <Route path="/dashboard/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
@@ -140,6 +142,7 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/who-we-help/:audience" element={<RealEstateAudience />} />
+              <Route path="/frbo-leads" element={<OwnerAudiencePage audience="frbo-leads" />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             </Routes>
             </AppErrorBoundary>

@@ -8,9 +8,10 @@ import { toast } from "sonner";
 import { useScrollAnimation } from "@/hooks/useScrollAnimation";
 import { usePricingSettings } from "@/hooks/usePricingSettings";
 import { Helmet } from "react-helmet-async";
+import { ownerLookupsFor } from "@/lib/planUsage";
 import { Link } from "react-router-dom";
 
-const plans = [
+export const plans = [
   {
     name: "Free",
     monthlyPrice: 0,
@@ -108,7 +109,7 @@ const Pricing = React.forwardRef<HTMLDivElement>(function Pricing(_props, ref) {
       credits,
       aiMessages,
       searches: Math.floor(credits / (actionCosts.city_search || 1)),
-      ownerLookups: Math.floor(credits / (actionCosts.owner_contact || 10)),
+      ownerLookups: ownerLookupsFor(credits, actionCosts.owner_contact),
     };
   };
 

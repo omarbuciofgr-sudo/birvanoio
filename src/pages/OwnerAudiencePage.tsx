@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import { ArrowRight, Contact, Search, Send } from "lucide-react";
 import { BrivanoLogo } from "@/components/BrivanoLogo";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,21 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { usePricingSettings } from "@/hooks/usePricingSettings";
 import { callScripts, fillTokens } from "@/data/playbookContent";
 
-type Audience = "property-managers" | "investors";
+type Audience = "property-managers" | "investors" | "frbo-leads";
+
+const paths: Record<Audience, string> = {
+  "property-managers": "/who-we-help/property-managers",
+  investors: "/who-we-help/investors",
+  "frbo-leads": "/frbo-leads",
+};
+
+const relatedLinks = [
+  { to: "/who-we-help/agents", label: "FSBO leads for agents" },
+  { to: "/frbo-leads", label: "FRBO leads" },
+  { to: "/who-we-help/property-managers", label: "Property management leads" },
+  { to: "/who-we-help/investors", label: "Leads for investors" },
+  { to: "/pricing", label: "Pricing" },
+];
 
 const audiences = {
   "property-managers": {
@@ -67,6 +81,38 @@ const audiences = {
     closingHeading: "Find your next deal today",
     closingLine: "Search your market free and see who is selling or renting on their own.",
   },
+  "frbo-leads": {
+    title: "FRBO Leads: Find For-Rent-By-Owner Landlords | Brivano",
+    description: "Find FRBO leads in any US city, get the landlord's contact info when available, and call with ready-made FRBO scripts. Start free with Brivano.",
+    eyebrow: "FRBO leads",
+    headline: "FRBO leads in your city, with the scripts to call them",
+    subhead: "Find landlords renting out their own property, get their contact info when available, and reach out with FRBO scripts for listing, leasing or management, all in one place.",
+    stepsHeading: "How to get FRBO leads with Brivano",
+    steps: [
+      { icon: Search, title: "Search your city", text: "Enter any US city and choose renting to see rentals listed by their owners, with rent, days listed and a link to the original listing." },
+      { icon: Contact, title: "Get the owner's contact info", text: "Open a listing to look up the owner's name, phone and email when available. Save the ones you want to My Leads." },
+      { icon: Send, title: "Call with an FRBO script", text: "Open the FRBO script for your role right on the lead, log the outcome, and set a follow-up so no landlord slips through." },
+    ],
+    contactHeading: "What contact info you get",
+    scriptHeading: "Sample FRBO scripts",
+    scriptIntro: "A few lines from the FRBO call scripts included in the Brivano Playbook.",
+    scripts: [
+      { id: "frbo-agent", label: "For agents: listing the rental for sale", objection: "Maybe later.", openerOnly: false },
+      { id: "frbo-leasing", label: "For leasing agents: tenant placement", objection: "", openerOnly: true },
+    ],
+    sample: { ownerName: "Maria", street: "Oak Street", yourName: "Alex", area: "Naperville", company: "", phone: "" },
+    faqHeading: "FRBO lead questions",
+    faqsBeforeContact: 4,
+    faqs: [
+      { q: "What is an FRBO lead?", a: "An FRBO (for rent by owner) lead is a landlord advertising a rental without an agent or property manager. You can reach them directly, and some are open to help with leasing, management or selling." },
+      { q: "Who uses FRBO leads?", a: "Listing agents call landlords who may sell, leasing agents offer tenant placement, property managers offer management, and investors ask about buying the rental. The Playbook has a script for each." },
+      { q: "Where do the rental listings come from?", a: "Brivano searches public rental-listing sources for the city you choose and links you to the original listing so you can check the details yourself. Coverage varies by market." },
+      { q: "How do I know a rental is listed by the owner?", a: "Best matches ranks listings scored as likely listed by the owner, with the reasons when available. A score is a shortlist to review, not proof of ownership, so check the listing before you call." },
+      { q: "Do you include FRBO scripts?", a: "Yes. The Playbook includes FRBO call scripts for agents, leasing agents, property managers and investors, each with an opener, discovery questions and objection handling, plus voicemail and text templates." },
+    ],
+    closingHeading: "Find your next landlord lead today",
+    closingLine: "Search your city free and see which landlords are renting on their own.",
+  },
 };
 
 function ScriptLines({ text }: { text: string }) {
@@ -87,25 +133,19 @@ export default function OwnerAudiencePage({ audience }: { audience: Audience }) 
   const { actionCosts } = usePricingSettings();
   const content = audiences[audience];
   const { title, description, sample } = content;
-  const canonical = `https://www.brivano.io/who-we-help/${audience}`;
+  const path = paths[audience];
+  const faqsBeforeContact = "faqsBeforeContact" in content ? content.faqsBeforeContact : 3;
   const faqs = [
-    ...content.faqs.slice(0, 3),
+    ...content.faqs.slice(0, faqsBeforeContact),
     { q: "What contact info do I get?", a: `Owner name, phone number and email when available. Each owner contact lookup uses ${actionCosts.owner_contact} credits, and a city search uses ${actionCosts.city_search}. Not every owner has contact info on file.` },
-    ...content.faqs.slice(3),
+    ...content.faqs.slice(faqsBeforeContact),
     { q: "What about Do Not Call rules?", a: "Brivano shows a calling notice before your first call or text, handles STOP replies automatically, and lets you mark any owner as Do not contact. You are still responsible for checking the Do Not Call registry." },
     { q: "Is there a free plan?", a: "Yes. You can start free, run your first city search, and upgrade from Billing when you need more credits." },
   ];
 
   return (
     <main className="min-h-screen bg-background">
-      <Helmet>
-        <title>{title}</title>
-        <meta name="description" content={description} />
-        <link rel="canonical" href={canonical} />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
-        <meta property="og:url" content={canonical} />
-      </Helmet>
+      <Seo title={title} description={description} path={path} />
 
       <header className="border-b border-border/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -199,6 +239,13 @@ export default function OwnerAudiencePage({ audience }: { audience: Audience }) 
           ))}
         </Accordion>
       </section>
+
+      <nav aria-label="Related" className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-4 text-sm text-muted-foreground sm:px-6 lg:px-8">
+        <span className="font-medium text-foreground">Related</span>
+        {relatedLinks.filter((link) => link.to !== path).map((link) => (
+          <Link key={link.to} to={link.to} className="text-primary underline underline-offset-4">{link.label}</Link>
+        ))}
+      </nav>
 
       <section className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6 lg:px-8">
         <h2 className="font-display text-3xl font-bold text-foreground">{content.closingHeading}</h2>

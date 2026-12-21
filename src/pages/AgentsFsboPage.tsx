@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import { ArrowRight, Contact, Search, Send } from "lucide-react";
 import { BrivanoLogo } from "@/components/BrivanoLogo";
 import { Button } from "@/components/ui/button";
@@ -45,14 +45,7 @@ export default function AgentsFsboPage() {
 
   return (
     <main className="min-h-screen bg-background">
-      <Helmet>
-        <title>{title}</title>
-        <meta name="description" content={description} />
-        <link rel="canonical" href="https://www.brivano.io/who-we-help/agents" />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
-        <meta property="og:url" content="https://www.brivano.io/who-we-help/agents" />
-      </Helmet>
+      <Seo title={title} description={description} path="/who-we-help/agents" />
 
       <header className="border-b border-border/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">

@@ -1,11 +1,16 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Play, Search, Contact, Send } from "lucide-react";
 import { UsageProof } from "@/components/landing/CustomerProof";
+import { plans } from "@/components/landing/Pricing";
+import { usePricingSettings } from "@/hooks/usePricingSettings";
+import { ownerLookupsFor } from "@/lib/planUsage";
 
 const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
-  const navigate = useNavigate();
+  const { actionCosts, plans: planRules } = usePricingSettings();
+  const freeLookups = ownerLookupsFor(planRules.free.credits, actionCosts.owner_contact);
+  const starterPrice = plans.find((plan) => plan.name === "Starter")?.monthlyPrice;
 
   return (
     <section ref={ref} className="relative min-h-[90vh] flex items-center justify-center pt-16 overflow-hidden">
@@ -28,7 +33,7 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
 
           {/* Headline — no fade-in to keep LCP fast */}
           <h1 className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-foreground">
-            Find homeowners selling or renting on their own.
+            See {freeLookups} FSBO or FRBO owners in your city, free.
           </h1>
 
           {/* Subheadline */}
@@ -36,7 +41,7 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
             className="text-lg text-muted-foreground max-w-xl mx-auto mb-12 animate-fade-in leading-relaxed"
             style={{ animationDelay: "0.2s" }}
           >
-            Search any US city for for-sale-by-owner and for-rent-by-owner listings, get the owner&apos;s contact info, and reach out from one place.
+            Search any US city for homes and rentals listed by the owner, then look up the owner&apos;s phone and email when available. Your first {freeLookups} owner lookups are free, and a lookup that finds nothing doesn&apos;t count.
           </p>
 
           {/* CTA Buttons */}
@@ -46,11 +51,13 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
           >
             <Button
               size="lg"
+              asChild
               className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-6 text-base group"
-              onClick={() => navigate("/auth?mode=signup")}
             >
-              Start Free
-              <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+              <Link to="/auth?mode=signup">
+                See {freeLookups} owners free
+                <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+              </Link>
             </Button>
             <Button
               size="lg"
@@ -63,7 +70,7 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
             </Button>
           </div>
 
-          <p className="mt-4 text-sm text-muted-foreground">Start free, no credit card required.</p>
+          <p className="mt-4 text-sm text-muted-foreground">Start free, no credit card required.{starterPrice ? ` Paid plans from $${starterPrice}/mo.` : ""}</p>
           <UsageProof />
 
           {/* Three-step workflow */}

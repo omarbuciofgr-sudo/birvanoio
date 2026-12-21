@@ -30,6 +30,7 @@ const Footer = React.forwardRef<HTMLElement>(function Footer(_props, ref) {
               <li><Link to="/who-we-help/agents" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Real Estate Agents</Link></li>
               <li><Link to="/who-we-help/property-managers" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Property Managers</Link></li>
               <li><Link to="/who-we-help/investors" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Investors</Link></li>
+              <li><Link to="/frbo-leads" className="text-sm text-muted-foreground hover:text-foreground transition-colors">FRBO Leads</Link></li>
             </ul>
           </div>
 

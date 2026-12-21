@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { Seo } from "@/components/Seo";
 import { Shield, Lock, Database, Mail, FileText, Users } from "lucide-react";
 
 export default function Trust() {
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <Seo title="Security & Privacy at Brivano | Trust Center" description="Answers to common security and privacy questions about Brivano: access control, hosting, data use, service providers, retention and how to report a vulnerability." path="/trust" />
       <header className="border-b border-border">
         <div className="container mx-auto px-6 py-6 flex items-center justify-between">
           <Link to="/" className="font-semibold tracking-tight">Brivano</Link>

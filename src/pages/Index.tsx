@@ -1,5 +1,7 @@
 import * as React from "react";
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
+import { usePricingSettings } from "@/hooks/usePricingSettings";
+import { ownerLookupsFor } from "@/lib/planUsage";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 
@@ -18,6 +20,8 @@ import { useLocation } from "react-router-dom";
 
 const Index = React.forwardRef<HTMLDivElement>(function Index(_props, ref) {
   const { hash } = useLocation();
+  const { actionCosts, plans: planRules } = usePricingSettings();
+  const freeLookups = ownerLookupsFor(planRules.free.credits, actionCosts.owner_contact);
   React.useEffect(() => {
     if (!hash) return;
     const id = decodeURIComponent(hash.slice(1));
@@ -25,14 +29,11 @@ const Index = React.forwardRef<HTMLDivElement>(function Index(_props, ref) {
   }, [hash]);
   return (
     <div ref={ref} className="min-h-screen bg-background">
-      <Helmet>
-        <title>Brivano | Find FSBO &amp; FRBO Owners</title>
-        <meta name="description" content="Search US cities for FSBO and FRBO listings, find owner contact information, and manage real estate outreach from one place." />
-        <link rel="canonical" href="https://www.brivano.io/" />
-        <meta property="og:title" content="Brivano | Find FSBO &amp; FRBO Owners" />
-        <meta property="og:description" content="Find homeowners selling or renting on their own, get contact information, and manage outreach." />
-        <meta property="og:url" content="https://www.brivano.io/" />
-      </Helmet>
+      <Seo
+        title="FSBO and FRBO Leads with Owner Contact Info | Brivano"
+        description={`Search any US city for FSBO and FRBO listings and look up the owner's phone and email when available. See ${freeLookups} owners free, no credit card.`}
+        path="/"
+      />
       <Navbar />
       <Hero />
       

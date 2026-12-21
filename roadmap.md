@@ -1,5 +1,12 @@
 # Roadmap
 
+## SEO basics batch (December 21)
+- [x] One shared set of head tags on every public page; noindex on sign-in, checkout and connection return pages.
+- [x] Homepage hero and closing section rebuilt around the five-free-owners offer.
+- [x] New /frbo-leads page, Related rows, footer link, sitemap and llms.txt entries.
+- [x] Browser checks on 13 public pages, tests and build pass.
+- [ ] Publish and recheck the live twitter tags (requires the owner's review and publishing approval).
+
 ## Public-page discoverability (December 21)
 - [x] Read Search Console sitemap status and five requested URL index records.
 - [x] Link Features/Pricing in desktop and phone menus; add the requested footer links.

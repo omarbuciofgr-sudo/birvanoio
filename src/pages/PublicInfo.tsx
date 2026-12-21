@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import { ArrowRight } from "lucide-react";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
@@ -30,9 +30,8 @@ const features = [
 
 export default function PublicInfo({ kind }: { kind: PageKind }) {
   const page = pageDetails[kind];
-  const canonical = `https://www.brivano.io/${kind}`;
   return <div className="min-h-screen bg-background text-foreground">
-    <Helmet><title>{page.title}</title><meta name="description" content={page.description} /><link rel="canonical" href={canonical} /><meta property="og:title" content={page.title} /><meta property="og:description" content={page.description} /><meta property="og:url" content={canonical} /><meta property="og:type" content="website" /><meta name="twitter:card" content="summary_large_image" />{kind === "customers" && customerStories.length === 0 && <meta name="robots" content="noindex, follow" />}</Helmet>
+    <Seo title={page.title} description={page.description} path={`/${kind}`} noindex={kind === "customers" && customerStories.length === 0} />
     <Navbar />
     <main>
       <section className="mx-auto max-w-5xl px-4 pb-14 pt-32 sm:px-6 lg:px-8">

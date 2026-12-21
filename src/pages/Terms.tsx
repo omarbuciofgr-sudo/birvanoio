@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { Seo } from "@/components/Seo";
 import { BrivanoLogo } from "@/components/BrivanoLogo";
 
 export default function Terms() {
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <Seo title="Terms of Service | Brivano" description="The terms for using Brivano, including permitted use, outreach compliance, plans, credits and payment." path="/terms" />
       <header className="border-b border-border"><div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-5"><Link to="/"><BrivanoLogo className="h-16 dark:invert" /></Link><Link to="/" className="text-sm text-muted-foreground hover:text-foreground">Home</Link></div></header>
       <main className="mx-auto max-w-4xl px-6 py-14">
         <p className="text-sm text-muted-foreground">Last updated September 28, 2026</p>
