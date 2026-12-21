@@ -3,12 +3,32 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, ArrowRight, LayoutDashboard } from "lucide-react";
 import { BrivanoLogo } from "@/components/BrivanoLogo";
+import { useSubscription } from "@/contexts/SubscriptionContext";
+import { plans } from "@/components/landing/Pricing";
+import { planCheckoutPending, reportPurchase } from "@/lib/funnelTracking";
 
 const CheckoutSuccess = () => {
   useEffect(() => {
     // Clear any checkout-related state if needed
     document.title = "Welcome to Brivano! - Subscription Confirmed";
   }, []);
+
+  // Funnel: count a purchase only after the server confirms the paid plan; payment can take a few seconds to arrive.
+  const { isLoading, subscribed, tier, workspaceId, seatsPurchased, checkSubscription } = useSubscription();
+  const paid = subscribed && !!workspaceId && !!tier && tier !== "free";
+  useEffect(() => {
+    if (isLoading || !planCheckoutPending()) return;
+    if (paid) {
+      void reportPurchase({ workspaceId, tier, seats: seatsPurchased, plans });
+      return;
+    }
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (++tries > 8) clearInterval(timer);
+      else void checkSubscription();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [isLoading, paid, workspaceId, tier, seatsPurchased, checkSubscription]);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">

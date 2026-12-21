@@ -1,5 +1,10 @@
 # Roadmap
 
+## Funnel events (December 21)
+- [x] Signup, first city search, first owner lookup and purchase events sent once per user to HeyCatch and the dataLayer; helper tests pass.
+- [ ] Confirm each event live with a real signed-in account (needs a test signup and a test checkout).
+- [ ] Admin funnel view by week and signup source (waits on the owner approving one admin-only database function).
+
 ## SEO basics batch (December 21)
 - [x] One shared set of head tags on every public page; noindex on sign-in, checkout and connection return pages.
 - [x] Homepage hero and closing section rebuilt around the five-free-owners offer.

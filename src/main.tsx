@@ -4,6 +4,7 @@ import { analytics } from "@heycatch/sdk";
 import { supabase } from "@/integrations/supabase/client";
 import App from "./App.tsx";
 import { captureFirstTouch, readFirstTouch } from "@/lib/firstTouch";
+import { signupSourceProps, trackFunnelEvent } from "@/lib/funnelEvents";
 import "./index.css";
 
 analytics.init({
@@ -27,7 +28,10 @@ async function saveSignupSource(userId: string, createdAt?: string) {
   const { data } = await supabase.from("profiles").select("signup_source").eq("user_id", userId).maybeSingle();
   if (!data || data.signup_source) return;
   const source = readFirstTouch() ?? { referrer: null, note: "no first-touch data" };
-  await supabase.from("profiles").update({ signup_source: source as never }).eq("user_id", userId).is("signup_source", null);
+  const { data: written } = await supabase.from("profiles").update({ signup_source: source as never })
+    .eq("user_id", userId).is("signup_source", null).select("user_id");
+  // Funnel: the account exists and this is the one sign-in that recorded its source (server-side once).
+  if (written?.length) trackFunnelEvent("signup_completed", userId, signupSourceProps(source));
 }
 
 // One listener for the shared site/app, rather than one per useAuth consumer.

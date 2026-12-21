@@ -1,4 +1,5 @@
 import * as React from "react";
+import { markPlanCheckoutStarted } from "@/lib/funnelTracking";
 import { Check, Zap, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -136,7 +137,10 @@ const Pricing = React.forwardRef<HTMLDivElement>(function Pricing(_props, ref) {
         toast.error(data.error);
         return;
       }
-      if (data?.url) window.open(data.url, "_blank");
+      if (data?.url) {
+        markPlanCheckoutStarted();
+        window.open(data.url, "_blank");
+      }
     } catch (error) {
       console.error("Checkout error:", error);
       toast.error("Failed to start checkout. Please try again.");

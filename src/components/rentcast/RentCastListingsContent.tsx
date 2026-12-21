@@ -87,6 +87,7 @@ import { usePricingSettings } from '@/hooks/usePricingSettings';
 import { FreeLookupCounter } from './FreeLookupCounter';
 import { OwnerContactSuccess } from './OwnerContactSuccess';
 import { findOwnerContact } from '@/lib/api/ownerContactLookup';
+import { hasNoEarlierCitySearch, reportFirstCitySearch } from '@/lib/funnelTracking';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CREDIT_COSTS, useCredits } from "@/hooks/useCredits";
 
@@ -613,6 +614,7 @@ export default function RentCastListingsContent({
         return false;
       }
       const { data: auth } = await supabase.auth.getUser();
+      const firstSearchFor = auth.user && (await hasNoEarlierCitySearch(auth.user.id)) ? auth.user.id : null;
       if (auth.user) {
         const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
         const { data: cached } = await (supabase as any)
@@ -657,6 +659,7 @@ export default function RentCastListingsContent({
         setQueryType(listingType);
         await saveSearchResults(rows, loc);
         await spendCredits("scrape", 1, loc);
+        if (firstSearchFor) reportFirstCitySearch(firstSearchFor);
         toast.success(`Found ${rows.length} owner listings${opts?.firstFree ? " · your first search is free" : ""}`);
         return true;
       }
@@ -696,6 +699,7 @@ export default function RentCastListingsContent({
       applyResult(res.listings, res.stats || null);
       await saveSearchResults(res.listings || [], loc);
       await spendCredits("scrape", 1, loc);
+      if (firstSearchFor) reportFirstCitySearch(firstSearchFor);
       setDiagnostic(diagnosticMode ? res.diagnostic || null : null);
       setPoolStats(res.pool_stats || null);
       setMaxFetch(res.max_fetch ?? null);
