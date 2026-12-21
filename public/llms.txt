@@ -13,8 +13,8 @@ Plans, monthly credits and action costs are shown on the pricing page. Paid owne
 - [Home](/): Overview of Brivano, features, pricing, and how it works.
 - [Pricing](/pricing): Free, Starter, Growth and Scale plans, monthly search allowances and action credit costs.
 - [FSBO leads and scripts for agents](/who-we-help/agents): City search, contact lookups, sample FSBO scripts and FAQs.
-- [Property managers](/who-we-help/property-managers): Prospecting independent rental owners.
-- [Investors](/who-we-help/investors): Owner-listed sale and rental opportunities.
+- [Property management leads](/who-we-help/property-managers): FRBO landlord search by city, owner contact lookups and a property management call script.
+- [FSBO and FRBO leads for investors](/who-we-help/investors): Owner-listed sale and rental search by city, owner contact lookups and investor call scripts.
 - [Features](/features): Search, skip tracing, scripts, call tracking, follow-ups and AI drafts.
 - [About](/about): Brivano's real estate prospecting focus and contact information.
 - [Who uses Brivano](/customers): Role-specific workflows; not a claim of customer outcomes.
