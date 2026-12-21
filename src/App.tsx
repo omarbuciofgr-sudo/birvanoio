@@ -65,6 +65,8 @@ import CallTracking from "./pages/CallTracking";
 import FollowUps from "./pages/FollowUps";
 import PublicInfo from "./pages/PublicInfo";
 import OwnerAudiencePage from "./pages/OwnerAudiencePage";
+import CompareIndex from "./pages/CompareIndex";
+import CompetitorComparison from "./pages/CompetitorComparison";
 import { NoIndex } from "./components/Seo";
 
 
@@ -143,6 +145,11 @@ const App = React.forwardRef<HTMLDivElement>((_props, ref) => (
               <Route path="/terms" element={<Terms />} />
               <Route path="/who-we-help/:audience" element={<RealEstateAudience />} />
               <Route path="/frbo-leads" element={<OwnerAudiencePage audience="frbo-leads" />} />
+              <Route path="/compare" element={<CompareIndex />} />
+              <Route path="/compare/redx" element={<CompetitorComparison competitor="redx" />} />
+              <Route path="/compare/vulcan7" element={<CompetitorComparison competitor="vulcan7" />} />
+              <Route path="/compare/landvoice" element={<CompetitorComparison competitor="landvoice" />} />
+              <Route path="/compare/propstream" element={<CompetitorComparison competitor="propstream" />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             </Routes>
             </AppErrorBoundary>

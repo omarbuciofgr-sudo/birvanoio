@@ -16,6 +16,11 @@ Plans, monthly credits and action costs are shown on the pricing page. Paid owne
 - [Property management leads](/who-we-help/property-managers): FRBO landlord search by city, owner contact lookups and a property management call script.
 - [FSBO and FRBO leads for investors](/who-we-help/investors): Owner-listed sale and rental search by city, owner contact lookups and investor call scripts.
 - [FRBO leads](/frbo-leads): For-rent-by-owner landlord search by city, owner contact lookups and FRBO call scripts for agents and leasing agents.
+- [Compare Brivano](/compare): Sourced comparisons with REDX, Vulcan7, Landvoice and PropStream, checked December 21, 2026.
+- [Brivano vs REDX](/compare/redx): Sourced prices, FSBO and FRBO lead types, calling tools and when each product fits.
+- [Brivano vs Vulcan7](/compare/vulcan7): Plan inclusions, calling tools and when each product fits, with source and checked date.
+- [Brivano vs Landvoice](/compare/landvoice): Sourced prices, FSBO and FRBO coverage, lead types and when each product fits.
+- [Brivano vs PropStream](/compare/propstream): Sourced plans and prices, product purposes, skip tracing and when each product fits.
 - [Features](/features): Search, skip tracing, scripts, call tracking, follow-ups and AI drafts.
 - [About](/about): Brivano's real estate prospecting focus and contact information.
 - [Who uses Brivano](/customers): Role-specific workflows; not a claim of customer outcomes.
