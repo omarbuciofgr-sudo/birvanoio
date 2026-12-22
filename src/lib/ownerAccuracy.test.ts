@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { hasContactScore, isNoLongerListed, listingMatchScore, listingResultCategory, listingResultScore, ownerEmails, ownerMatchLabel, ownerPhones, ownerScore } from './ownerAccuracy';
+import { hasContactScore, isNoLongerListed, listingLikelyManaged, listingMatchScore, listingResultCategory, listingResultScore, ownerEmails, ownerMatchLabel, ownerPhones, ownerScore } from './ownerAccuracy';
 
 test('owner display keeps phone metadata and removes invalid emails', () => {
   const phones = ownerPhones({ owner_phone: '3125550000', all_phones: [{ number: '3125550000', type: 'Mobile', score: 88, reachable: true }] });
@@ -112,4 +112,21 @@ test('Las Vegas examples: fresh Parnell house is strong, Vegas apartment is poss
   expect(listingResultCategory(parnell)).toBe('rental-strong');
   expect(listingResultScore(vegas)).toBe(55);
   expect(listingResultCategory(vegas)).toBe('rental-possible');
+});
+
+test('a listing that names an agent or management company is Likely managed and loses thirty once', () => {
+  const base = { reason_codes: ['ZILLOW_BY_OWNER'], property_type: 'Single Family', listing_kind: 'rental' as const, address: '1 Main St' };
+  const checked = '2026-12-22T00:00:00Z';
+  const owner = { ...base, listing_contact_name: 'Mai', listing_contact_phone: '(702) 430-2744', listing_contact_role: 'owner' as const, listing_contact_checked_at: checked };
+  expect(listingMatchScore(owner)).toBe(80);
+  expect(listingLikelyManaged(owner, listingMatchScore(owner))).toBe(false);
+  const managed = { ...base, listing_contact_name: 'ABC Property Management', listing_contact_role: 'management' as const, listing_contact_checked_at: checked };
+  expect(listingMatchScore(managed)).toBe(50);
+  expect(listingLikelyManaged(managed, 50)).toBe(true);
+  // A score pinned before the listing contact was read is still lowered, and only once.
+  expect(listingMatchScore({ ...managed, listing_match_before_lookup: 80 })).toBe(50);
+  expect(listingMatchScore({ ...managed, listing_match_before_lookup: 45 })).toBe(45);
+  expect(listingMatchScore({ ...owner, listing_match_before_lookup: 85 })).toBe(85);
+  const agent = { ...base, listing_contact_name: 'Judy Gardner', listing_contact_role: 'agent' as const, listing_contact_checked_at: checked };
+  expect(listingLikelyManaged(agent, listingMatchScore(agent))).toBe(true);
 });

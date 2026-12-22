@@ -46,6 +46,12 @@ export type RentCastListing = {
   provider_accuracy_version?: number;
   owner_match_source?: 'listing_name' | 'deed_owner' | 'none' | null;
   listing_contact_name?: string | null;
+  /** From the listing's own "Listed by" block (read once per listing during a contact lookup). */
+  listing_contact_phone?: string | null;
+  listing_contact_role?: 'owner' | 'agent' | 'management' | 'unknown' | null;
+  listing_contact_checked_at?: string | null;
+  /** 'listing' when the only phone we have is the one shown on the listing. */
+  contact_source?: string | null;
   scraped_listing_contact_name?: string | null;
   deed_owner_name?: string | null;
   owner_entity_name?: string | null;

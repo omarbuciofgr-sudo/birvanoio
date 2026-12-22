@@ -10,6 +10,7 @@ import { ContactFeedbackMenu } from '@/components/owners/ContactFeedbackMenu';
 import { useContactFeedback } from '@/hooks/useContactFeedback';
 import { contactsRequireReview, ownerEmails, ownerLeadId, ownerMatchLabel, ownerPhones } from '@/lib/ownerAccuracy';
 import type { RentCastListing } from '@/lib/api/rentcastApi';
+import { ListingContactLine } from './ListingContactLine';
 
 export function OwnerContactSuccess({ row, dnc = false }: { row: RentCastListing; dnc?: boolean }) {
   const [showUnverified, setShowUnverified] = useState(false);
@@ -24,7 +25,16 @@ export function OwnerContactSuccess({ row, dnc = false }: { row: RentCastListing
   const review = contactsRequireReview(row);
   const hasContacts = phones.length > 0 || emails.length > 0;
 
+  // Only the listing's own phone is known: the provider lookup found nothing and nothing was charged.
+  if (row.contact_source === 'listing' && !hasContacts) return <div className="space-y-4" aria-live="polite">
+    <p className="font-semibold text-primary">Phone number from the listing</p>
+    <ListingContactLine row={row} leadId={leadId} actions large />
+    <p className="text-sm text-muted-foreground">This is the contact shown on the listing itself. We found no other contact info for this owner, so no lookup or credits were charged.</p>
+    {dnc && <p className="text-sm text-destructive">Do not contact. Call and Text are unavailable.</p>}
+  </div>;
+
   return <div className="space-y-4" aria-live="polite">
+    <ListingContactLine row={row} leadId={leadId} />
     <div className="flex flex-wrap items-center gap-2">
       <p className={`font-semibold ${review ? 'text-amber-700 dark:text-amber-400' : 'text-primary'}`}>{review ? 'Owner not verified' : row.owner_match_status === 'entity' ? 'Entity owner' : 'Owner contact found.'}</p>
       <Badge variant="outline">Owner match: {ownerMatchLabel(row.owner_match_status)}</Badge>

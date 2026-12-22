@@ -23,7 +23,6 @@ export function ownerScore(row: { skip_trace_confidence?: number | null }): numb
 
 export type ListingMatchRow = RentCastListing & {
   description?: string | null;
-  listing_contact_phone?: string | null;
   scraped_listing_contact_phone?: string | null;
   scraped_owner_email?: string | null;
   /** Preserve original evidence during an in-place contact enrichment. */
@@ -51,9 +50,29 @@ function listingReasons(raw: ListingMatchRow['reason_codes']): string[] {
   return raw.split(',').map(code => code.trim());
 }
 
+/** The listing's own "Listed by" block names an agent, broker or management company (or a company-like name). */
+export function listingContactIsManaged(row: Pick<ListingMatchRow, 'listing_contact_role' | 'listing_contact_name' | 'listing_contact_checked_at'>): boolean {
+  if (row.listing_contact_role === 'agent' || row.listing_contact_role === 'management') return true;
+  const name = row.listing_contact_checked_at ? row.listing_contact_name : null;
+  return !!name && (isCorporateLandlordDisplayName(name, true) || isQuasiPublicEntityDisplayName(name));
+}
+
+export function listingContactRoleLabel(role?: string | null): string | null {
+  return role === 'owner' ? 'Property owner' : role === 'agent' ? 'Agent' : role === 'management' ? 'Management company' : null;
+}
+
+/** Under 40, or the listing itself names an agent or manager. Rows are tagged, never hidden. */
+export function listingLikelyManaged(row: ListingMatchRow, score: number): boolean {
+  return score < 40 || listingContactIsManaged(row);
+}
+
 /** Listing evidence only; flat provider confidence_score is deliberately ignored. */
 export function listingMatchScore(row: ListingMatchRow, searchRows: readonly ListingMatchRow[] = [row]): number {
-  if (Number.isFinite(row.listing_match_before_lookup)) return Math.max(0, Math.min(100, Math.round(row.listing_match_before_lookup!)));
+  if (Number.isFinite(row.listing_match_before_lookup)) {
+    const pinned = Math.max(0, Math.min(100, Math.round(row.listing_match_before_lookup!)));
+    // The pin predates the listing's "Listed by" contact; an agent or manager there still lowers the score once.
+    return listingContactIsManaged(row) ? Math.min(pinned, listingMatchScore({ ...row, listing_match_before_lookup: undefined }, searchRows)) : pinned;
+  }
   const reasons = listingReasons(row.reason_codes);
   let score = reasons.includes('ZILLOW_BY_OWNER') || reasons.includes('ZILLOW_OWNER_POSTED') ? 70 : 50;
   const type = (row.property_type ?? '').toLowerCase().replace(/([a-z])[-_]([a-z])/g, '$1 $2').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
@@ -61,7 +80,7 @@ export function listingMatchScore(row: ListingMatchRow, searchRows: readonly Lis
   if (type === 'apartment' && /\b(?:apt|unit|ste)\b|#/i.test(row.address ?? row.address_line1 ?? '')) score -= 20;
   const contact = listingContact(row);
   const description = row.description ?? row.listing_text_signals?.snippet;
-  const managed = Boolean(row.listing_agent_name?.trim()) ||
+  const managed = Boolean(row.listing_agent_name?.trim()) || listingContactIsManaged(row) ||
     isCorporateLandlordDisplayName(contact.name, true) || isQuasiPublicEntityDisplayName(contact.name) ||
     rentalListingEmailIsPlatformPlaceholder(contact.email) || zillowFrboDescriptionImpliesManaged(description) ||
     truliaDescriptionImpliesAgentOrMls(description) || zillowFrboPriceImpliesManaged(row.price == null ? null : String(row.price)) ||

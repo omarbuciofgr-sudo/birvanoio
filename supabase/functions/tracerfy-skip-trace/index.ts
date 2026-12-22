@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { contactFound } from '../_shared/ownerContact.ts';
 import { ownerNameString } from '../_shared/ownerName.ts';
 import { checkPhones } from '../_shared/checkPhones.ts';
+import { isManagedListingRole, listingContactFields, zillowListingContact, zillowZpid } from '../_shared/zillowListingContact.ts';
 import { accurateOwnerListingFields, lookupAccurateOwnerContact, type AccurateOwnerContact } from '../_shared/ownerContactAccuracy.ts';
 
 const corsHeaders = {
@@ -22,7 +23,25 @@ interface SkipTraceRequest {
   listingUrl?: string;
   lastVerifiedAt?: string;
   listingStatus?: string;
+  /** Only read the contact shown on the listing itself: no provider call, no lookup or credits used. */
+  listingOnly?: boolean;
 }
+
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+/** Reads the listing's own "Listed by" contact once and keeps it on the user's saved row. */
+async function withListingContact(admin: any, userId: string, listingId: string, listing: Record<string, any>) {
+  if (listing.listing_contact_checked_at || !zillowZpid(listing)) return listing;
+  const found = await zillowListingContact(admin, listing).catch(() => null);
+  if (!found) return listing;
+  const next = { ...listing, ...listingContactFields(found) };
+  const { error } = await admin.from('owner_search_results').update({ listing_data: next, updated_at: new Date().toISOString() }).eq('user_id', userId).eq('external_id', listingId);
+  if (error) console.error('[Skip Trace] Listing contact not saved');
+  if (found.phone) await checkPhones(admin, [found.phone]).catch(() => console.error('[Skip Trace] Phone check unavailable'));
+  return next;
+}
+/** The owner's own number from the listing; an agent's or manager's number is never treated as the owner's. */
+const ownerListingPhone = (listing: Record<string, any> | null) => listing?.listing_contact_phone && !isManagedListingRole(listing.listing_contact_role) ? String(listing.listing_contact_phone) : null;
 
 function responseData(result: AccurateOwnerContact) {
   return {
@@ -92,6 +111,10 @@ Deno.serve(async (req) => {
       const { data: saved, error: savedError } = await admin.from('owner_search_results').select('listing_data').eq('user_id', userId).eq('external_id', body.listingId).maybeSingle();
       if (savedError || !saved) return new Response(JSON.stringify({ success: false, error: 'Listing not available. Run a search first.' }), { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       listing = saved.listing_data;
+      if (body.listingOnly) {
+        listing = await withListingContact(admin, userId, body.listingId, listing ?? {});
+        return reply({ success: true, matched: false, listing_only: true, listing, credits_spent: 0 });
+      }
       body.address = listing?.address_line1 || listing?.address;
       body.city = listing?.city || '';
       body.state = listing?.state || '';
@@ -102,6 +125,8 @@ Deno.serve(async (req) => {
     const { data: attempt, error: attemptError } = await admin.from('owner_contact_lookups').insert({ user_id: userId, listing_id: listingId || 'invalid' }).select('id').single();
     if (attemptError || !attempt) return new Response(JSON.stringify({ success: false, error: 'A lookup is already running for this listing. Please wait and try again.' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     auditId = attempt.id;
+
+    if (listing && body.listingId) listing = await withListingContact(admin, userId, body.listingId, listing);
 
     if (!body.fullAddress && !body.address) {
       await admin.rpc('finish_owner_contact_lookup', { p_id: auditId, p_phone: false, p_email: false, p_error: 'invalid_address' });
@@ -120,33 +145,40 @@ Deno.serve(async (req) => {
       } else addressData.street = body.fullAddress;
     }
 
-    const listingContactName = body.listingContactName || listing?.listing_contact_name || listing?.scraped_listing_contact_name || null;
+    const managedListing = isManagedListingRole(listing?.listing_contact_role);
+    const listingContactName = managedListing ? null : body.listingContactName || listing?.listing_contact_name || listing?.scraped_listing_contact_name || null;
+    const listingPhone = ownerListingPhone(listing);
     const deedOwnerName = body.deedOwnerName || listing?.deed_owner_name || listing?.skip_trace_assessor_name || (!listingContactName ? ownerNameString(listing?.owner_name) : null);
     const lastVerifiedAt = body.lastVerifiedAt || listing?.last_verified_at || listing?.last_seen_active || listing?.scraped_at || null;
     const listingStatus = body.listingStatus || listing?.listing_status || (/off.market|inactive|removed/i.test(listing?.market_status ?? '') ? 'no_longer_listed' : 'active');
     let result: AccurateOwnerContact;
     if (listing?.contact_accuracy_version === 2 && listing.provider_accuracy_version === 1 && (listing.owner_phone || listing.owner_email)) result = cachedResult(listing);
     else {
-      result = await lookupAccurateOwnerContact(admin, { ...addressData }, { listingContactName, deedOwnerName, lastVerifiedAt, listingStatus, leadId: listingId, verifyPhones: true });
+      result = await lookupAccurateOwnerContact(admin, { ...addressData }, { listingContactName, listingContactPhone: listingPhone, deedOwnerName, lastVerifiedAt, listingStatus, leadId: listingId, verifyPhones: true });
       lastProvider = { http_status: result.httpStatus, body: result.rawSummary };
     }
     if (!result.ok) console.error('[Skip Trace] BatchData failed:', result.error);
     const data = responseData(result);
     const found = contactFound(data);
-    const next = listing ? { ...listing, ...accurateOwnerListingFields(result) } : null;
+    // What the listing itself shows always stays on the row, even when the provider finds nothing.
+    const listingOnly = !found.phone && !found.email && !!listingPhone;
+    const kept = listing?.listing_contact_checked_at ? { listing_contact_name: listing.listing_contact_name ?? null, listing_contact_phone: listing.listing_contact_phone ?? null, listing_contact_role: listing.listing_contact_role ?? null } : {};
+    const next = listing ? { ...listing, ...accurateOwnerListingFields(result), ...kept, ...(listingOnly ? { contact_status: 'phone_only', contact_source: 'listing' } : {}) } : null;
     const { data: charge, error: finishError } = await admin.rpc('finish_owner_contact_lookup', {
       p_id: auditId, p_phone: found.phone, p_email: found.email, p_listing: next,
       p_error: result.ok ? null : 'provider_unavailable',
       p_provider_response: (!(found.phone || found.email) || result.httpStatus < 200 || result.httpStatus >= 300) && lastProvider ? lastProvider : null,
     });
     if (finishError) throw finishError;
+    // A miss is not saved by the finalizer; keep the listing's own contact on the row (still no charge).
+    if (listingOnly && next && body.listingId && charge?.success) await admin.from('owner_search_results').update({ listing_data: next, updated_at: new Date().toISOString() }).eq('user_id', userId).eq('external_id', body.listingId);
     if (!charge?.success) return new Response(JSON.stringify({ success: false, error: charge?.error === 'insufficient_credits' ? 'Not enough credits. Upgrade to get more contact lookups.' : 'Contact lookup is temporarily unavailable. No lookup or credits charged.', credits_spent: 0 }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     if (result.phones.length) await checkPhones(admin, result.phones.map(p => p.number), result.phones).catch(() => console.error('[Skip Trace] Phone check unavailable'));
     return new Response(JSON.stringify({
       success: true, provider: result.ownerSource?.join('+') || 'batchdata', data, matched: found.phone || found.email,
       owner_match_source: result.ownerMatchSource, owner_match_status: result.ownerMatchStatus,
-      listing: next, credits_spent: charge.spent, free_lookup_used: charge.free_used,
-      message: found.phone || found.email
+      listing: next, listing_only: listingOnly, credits_spent: charge.spent, free_lookup_used: charge.free_used,
+      message: listingOnly ? 'This phone number is from the listing itself. We found no other contact info, so no lookup or credits were charged.' : found.phone || found.email
         ? result.ownerMatchStatus === 'unverified' ? 'Contact information needs review because the owner name did not match.' : 'Owner contact found.'
         : "We couldn't find contact info for this owner. No lookup or credits charged. Try another listing.",
     }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

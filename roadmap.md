@@ -197,3 +197,7 @@
 ## Marketing
 - [x] Sent 4 Houston email invites (Kevan Pewitt, Al Bunch: form/phone only, manual)
 - [ ] Real dashboard/lead-card screenshots for promo video v2
+
+## Zillow "Listed by" contact
+- [x] Read the listing's own contact during a lookup, show it first as "From listing", free when it is the only result
+- [x] Backfill rows whose earlier lookups found nothing (38 rows, no provider calls)

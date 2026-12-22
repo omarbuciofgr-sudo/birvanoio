@@ -8,6 +8,8 @@ export interface OwnerLookupContext {
   leadId?: string;
   verifyPhones?: boolean;
   listingContactName?: string | null;
+  /** Phone shown on the listing by its owner (never an agent's or manager's). */
+  listingContactPhone?: string | null;
   deedOwnerName?: string | null;
   lastVerifiedAt?: string | null;
   listingStatus?: string | null;
@@ -72,7 +74,10 @@ export function accurateOwnerListingFields(result: AccurateOwnerContact) {
 export async function lookupAccurateOwnerContact(admin: any, address: BatchDataAddress, context: OwnerLookupContext = {}): Promise<AccurateOwnerContact> {
   let deedOwnerName = context.deedOwnerName?.trim() || null;
   let propertyLookupError: string | undefined;
-  if (!context.listingContactName?.trim() && !deedOwnerName) {
+  // A lone first name from the listing ("Mai") cannot identify an owner on its own: still read the deed.
+  const firstNameOnly = /^\S+$/.test(context.listingContactName?.trim() ?? '');
+  const pick = { listingPhone: context.listingContactPhone };
+  if ((!context.listingContactName?.trim() || firstNameOnly) && !deedOwnerName) {
     const property = await batchDataPropertyOwner(address);
     if (property.ok) {
       deedOwnerName = property.ownerNames.join(' & ') || null;
@@ -80,7 +85,8 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
     } else propertyLookupError = property.error;
   }
 
-  const provider = await batchDataSkipTrace({ ...address, ownerName: context.listingContactName || deedOwnerName });
+  const requestName = firstNameOnly ? deedOwnerName : context.listingContactName || deedOwnerName;
+  const provider = await batchDataSkipTrace({ ...address, ownerName: requestName });
   const base = {
     fullName: context.listingContactName || deedOwnerName,
     firstName: null, lastName: null, phones: [] as BatchDataPhone[], emails: [] as BatchDataEmail[], persons: [],
@@ -96,12 +102,12 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   const entityDeedName = deedParts[0]?.trim() || null;
   const representativeName = deedParts[1]?.trim() || null;
   const batchPersons = provider.persons.map(p => ({...p, phones:p.phones.map(v=>({...v,sources:['batchdata']})), emails:p.emails.map(v=>({...v,sources:['batchdata']}))}));
-  let identity = selectOwnerPerson(batchPersons, context.listingContactName, entityDeedName, representativeName);
+  let identity = selectOwnerPerson(batchPersons, context.listingContactName, entityDeedName, representativeName, pick);
   let ownerSource = identity.person ? ['batchdata'] : [];
   let persons: BatchDataPerson[] = batchPersons;
   if (needsTracerfy(identity)) {
-    const backup = await tracerfySkipTrace(admin, {...address, ownerName:context.listingContactName || entityDeedName},context.leadId);
-    const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName);
+    const backup = await tracerfySkipTrace(admin, {...address, ownerName:(firstNameOnly ? entityDeedName : context.listingContactName) || entityDeedName},context.leadId);
+    const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName,pick);
     persons = [...batchPersons,...backup];
     if (alternate.person) {
       if (identity.person && selectOwnerPerson([alternate.person],identity.person.fullName,null,null,{exact:true}).ownerMatchStatus === 'matched') {
@@ -127,6 +133,12 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   let phones = rankOwnerPhones(contactPerson?.phones ?? [], signals);
   const originalBestPhoneNumber = phones[0]?.number;
   if (context.verifyPhones && identity.person) phones = rankOwnerPhones(await verifyTopOwnerPhones(admin,phones,identity.person.fullName,address,verifiedEmails.find(e=>e.status!=='invalid')?.address,context.leadId),signals);
+  // The number the owner put on the listing leads the list when a provider also returned it.
+  const listingDigits = (context.listingContactPhone ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (listingDigits.length === 10) {
+    const same = (p: BatchDataPhone) => p.number.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') === listingDigits;
+    phones = [...phones.filter(p => same(p) && !p.hiddenBad && !p.tcpa).map(p => ({ ...p, fromListing: true })), ...phones.filter(p => !same(p) || p.hiddenBad || p.tcpa)];
+  }
   const emails = rankOwnerEmails(verifiedEmails, identity.person?.fullName || identity.ownerName, signals);
   const correctReports = Math.max(0, ...signalRows.map(row => row.correct_reports ?? 0));
   const confidence = computeOwnerConfidence({ identity, phones, emails, listingStatus: context.listingStatus, lastVerifiedAt: context.lastVerifiedAt, feedback: { correctReports }, originalBestPhoneNumber });

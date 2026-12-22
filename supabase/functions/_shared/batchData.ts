@@ -21,6 +21,8 @@ export interface BatchDataPhone {
   hiddenBad?: boolean;
   verificationNote?: string;
   lowConfidence?: boolean;
+  /** This number is the one shown on the listing itself. */
+  fromListing?: boolean;
   sources?: string[];
   globalDemoted?: boolean;
 }

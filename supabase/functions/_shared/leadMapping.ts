@@ -45,7 +45,9 @@ export function buildLeadFromRentCast(row: Row, clientId: string) {
     business_name: (row.address || "Unknown property").trim(),
     contact_name: (typeof row.owner_name === "string" ? row.owner_name.trim().slice(0, 100) : "") || null,
     email: contactsVerified ? row.owner_email?.trim() || null : null,
-    phone: contactsVerified ? row.owner_phone?.trim() || null : null,
+    // The owner's own number from the listing stands in when no looked-up phone is usable (never an agent's or manager's).
+    phone: (contactsVerified ? row.owner_phone?.trim() || null : null)
+      || (row.listing_contact_checked_at && row.listing_contact_role !== 'agent' && row.listing_contact_role !== 'management' ? row.listing_contact_phone?.trim() || null : null),
     city: row.city?.trim() || null,
     state: row.state?.trim() || null,
     zip_code: row.zip_code?.trim() || null,

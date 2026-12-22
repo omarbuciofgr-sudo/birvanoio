@@ -21,6 +21,8 @@ export interface OwnerIdentityResult {
   person: BatchDataPerson | null;
   unverifiedPerson: BatchDataPerson | null;
   providerMatched: boolean;
+  /** The phone shown on the listing is one of this person's provider phones. */
+  listingPhoneMatch?: boolean;
 }
 
 const NICKNAMES: Record<string, string> = {
@@ -201,32 +203,45 @@ function bestNameMatch(person: BatchDataPerson, value?: string | null, fuzzy = t
   return matches.includes('matched') ? 'matched' : matches.includes('partial') ? 'partial' : 'none';
 }
 
+const phoneKey = (value?: string | null) => (value ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+export const LISTING_PHONE_CHECK = 'Listing phone matches owner';
+
+/** A listing that shows only a first name ("Mai") partially matches a provider person with that first name. */
+function firstNameOnlyMatch(person: BatchDataPerson, target?: string | null): boolean {
+  const words = cleanWords(target);
+  if (words.length !== 1 || words[0].length < 3 || isEntityOwner(target)) return false;
+  return personNames(person).some(name => firstNamesMatch(words[0], splitName(name).first)) || firstNamesMatch(words[0], cleanWords(person.firstName)[0] ?? '');
+}
+
 export function selectOwnerPerson(
   persons: BatchDataPerson[],
   listingContactName?: string | null,
   deedOwnerName?: string | null,
   representativeName?: string | null,
   /** exact: no typo tolerance or email inference; used when merging two providers' records of one person. */
-  options: { exact?: boolean } = {},
+  options: { exact?: boolean; listingPhone?: string | null } = {},
 ): OwnerIdentityResult {
   const fuzzy = !options.exact;
   const providerMatched = persons.some(p => p.matched);
   const entityName = [deedOwnerName, listingContactName].find(isEntityOwner) ?? null;
-  let selected: { person: BatchDataPerson; listingMatch: NameMatch; deedMatch: NameMatch; source: OwnerMatchSource } | null = null;
+  const listingPhone = fuzzy && phoneKey(options.listingPhone).length === 10 ? phoneKey(options.listingPhone) : '';
+  let selected: { person: BatchDataPerson; listingMatch: NameMatch; deedMatch: NameMatch; source: OwnerMatchSource; phone: boolean } | null = null;
   let bestRank = -1;
   for (const person of persons) {
     if (person.deceased) continue;
-    const listingMatch = bestNameMatch(person, listingContactName, fuzzy);
+    const named = bestNameMatch(person, listingContactName, fuzzy);
+    const listingMatch: NameMatch = named === 'none' && fuzzy && firstNameOnlyMatch(person, listingContactName) ? 'partial' : named;
+    const phone = !!listingPhone && person.phones.some(p => phoneKey(p.number) === listingPhone);
     const deedMatch = bestNameMatch(person, deedOwnerName, fuzzy);
     const representativeMatch = bestNameMatch(person, representativeName, fuzzy);
     const effectiveDeed = deedMatch !== 'none' ? deedMatch : representativeMatch;
     const baseRank = listingMatch === 'matched' ? 100 : effectiveDeed === 'matched' ? 80 : listingMatch === 'partial' ? 60 : effectiveDeed === 'partial' ? 40 : person.ownerOfRecord ? 20 : -1;
     // An exactly spelled name outranks a typo-tolerant one at the same level (Maria vs Mario in one household).
     const exactName = listingMatch === 'matched' ? listingContactName : effectiveDeed === 'matched' ? (deedMatch !== 'none' ? deedOwnerName : representativeName) : null;
-    const rank = baseRank + (fuzzy && exactName && bestNameMatch(person, exactName, false) === 'matched' ? 1 : 0);
+    const rank = (phone ? 200 : 0) + baseRank + (fuzzy && exactName && bestNameMatch(person, exactName, false) === 'matched' ? 1 : 0);
     if (rank > bestRank) {
       bestRank = rank;
-      selected = { person, listingMatch, deedMatch: effectiveDeed, source: listingMatch !== 'none' ? 'listing_name' : effectiveDeed !== 'none' ? 'deed_owner' : 'none' };
+      selected = { person, listingMatch, deedMatch: effectiveDeed, phone, source: listingMatch !== 'none' || phone ? 'listing_name' : effectiveDeed !== 'none' ? 'deed_owner' : 'none' };
     }
   }
 
@@ -251,14 +266,14 @@ export function selectOwnerPerson(
     };
   }
 
-  const matched = selected.listingMatch === 'matched' || selected.deedMatch === 'matched';
+  const matched = selected.phone || selected.listingMatch === 'matched' || selected.deedMatch === 'matched';
   return {
     ownerName: entityName || selected.person.fullName || listingContactName || deedOwnerName || null,
     firstName: selected.person.firstName, lastName: selected.person.lastName,
     ownerMatchSource: selected.source, ownerMatchStatus: entityName ? 'entity' : matched ? 'matched' : 'partial',
     listingMatch: selected.listingMatch, deedMatch: selected.deedMatch,
     entityOwnerName: entityName, entityContactName: entityName ? selected.person.fullName : null,
-    person: selected.person, unverifiedPerson: null, providerMatched,
+    person: selected.person, unverifiedPerson: null, providerMatched, listingPhoneMatch: selected.phone,
   };
 }
 
@@ -345,7 +360,8 @@ export function computeOwnerConfidence(input: {
   const listingPoints = identity.listingMatch === 'matched' ? 30 : identity.listingMatch === 'partial' ? 15 : 0;
   const deedPoints = identity.deedMatch === 'matched' ? 25 : identity.deedMatch === 'partial' ? 15 : 0;
   const identityPoints = identity.ownerMatchStatus === 'unverified' ? 0 : Math.min(40, Math.max(listingPoints, deedPoints, listingPoints + deedPoints));
-  checks.push({ label: identity.ownerMatchStatus === 'unverified' ? 'Owner not verified' : identity.ownerMatchStatus === 'entity' ? 'Entity owner identified' : identity.ownerMatchStatus === 'partial' ? 'Partial owner name match' : 'Owner name matched', points: identityPoints, passed: identityPoints > 0 });
+  checks.push({ label: identity.ownerMatchStatus === 'unverified' ? 'Owner not verified' : identity.ownerMatchStatus === 'entity' ? 'Entity owner identified' : identity.ownerMatchStatus === 'partial' ? 'Partial owner name match' : identity.listingPhoneMatch && !identityPoints ? 'Owner identified by listing phone' : 'Owner name matched', points: identityPoints, passed: identityPoints > 0 || !!identity.listingPhoneMatch });
+  if (identity.listingPhoneMatch) checks.push({ label: LISTING_PHONE_CHECK, points: 20, passed: true });
 
   const best = input.phones.find(p => !p.hiddenBad && !p.lowConfidence && !p.globalDemoted && !p.tcpa);
   let phonePoints = 0;
@@ -387,7 +403,7 @@ export function computeOwnerConfidence(input: {
   return { score, band: confidenceBand(score), checks };
 }
 
-const IDENTITY_LABELS = new Set(['Owner not verified', 'Entity owner identified', 'Partial owner name match', 'Owner name matched']);
+const IDENTITY_LABELS = new Set(['Owner not verified', 'Entity owner identified', 'Partial owner name match', 'Owner name matched', 'Owner identified by listing phone']);
 
 export interface StoredOwnerRow {
   owner_name?: unknown; deed_owner_name?: unknown; listing_contact_name?: unknown;

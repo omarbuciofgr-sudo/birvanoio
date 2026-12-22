@@ -170,3 +170,22 @@ test('re-scoring leaves a row unverified without email support and never downgra
   expect(kept.owner_match_status).toBe('matched');
   expect(kept.skip_trace_confidence).toBe(25);
 });
+
+test('a listing phone on a provider person is a strong owner match worth 20 points', () => {
+  const dalton = { ...person('Dalton Wilson', 'dw@example.com'), phones: [{ number: '7024302744', type: 'Mobile', score: 90, reachable: true }] };
+  const other = { ...person('Mai Tran', 'mai@example.com'), phones: [{ number: '7025550000', type: 'Mobile' }] };
+  const identity = selectOwnerPerson([other, dalton], null, null, null, { listingPhone: '(702) 430-2744' });
+  expect(identity.person?.fullName).toBe('Dalton Wilson');
+  expect(identity.ownerMatchStatus).toBe('matched');
+  const confidence = computeOwnerConfidence({ identity, phones: dalton.phones, emails: [] });
+  expect(confidence.checks).toContainEqual({ label: 'Listing phone matches owner', points: 20, passed: true });
+});
+
+test('a first-name-only listing contact is a partial match for a provider person with that first name', () => {
+  const identity = selectOwnerPerson([person('Dalton Wilson', 'dw@example.com'), person('Mai Wilson', 'mw@example.com')], 'Mai', 'Dalton Wilson', null);
+  expect(identity.deedMatch === 'matched' || identity.listingMatch === 'partial').toBe(true);
+  const only = selectOwnerPerson([person('Mai Wilson', 'mw@example.com')], 'Mai', null, null);
+  expect(only.ownerMatchStatus).toBe('partial');
+  expect(only.person?.fullName).toBe('Mai Wilson');
+  expect(selectOwnerPerson([person('Dalton Wilson', 'dw@example.com')], 'Mai', null, null).ownerMatchStatus).toBe('unverified');
+});

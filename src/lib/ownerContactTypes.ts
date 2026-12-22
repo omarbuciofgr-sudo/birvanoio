@@ -14,6 +14,8 @@ export type OwnerPhoneDetail = {
   verificationNote?: string;
   lowConfidence?: boolean;
   globalDemoted?: boolean;
+  /** This number is the one shown on the listing itself. */
+  fromListing?: boolean;
 };
 
 export type OwnerEmailDetail = {

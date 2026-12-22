@@ -3,7 +3,7 @@ import { ownerNameText } from "@/lib/ownerName";
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
 import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
 import { OwnerEmail } from '@/components/owners/OwnerEmail';
-import { hasContactScore, isNoLongerListed, listingMatchScore, listingResultScore, ownerConfidenceBand, ownerLeadId } from '@/lib/ownerAccuracy';
+import { hasContactScore, isNoLongerListed, listingLikelyManaged, listingMatchScore, listingResultScore, ownerConfidenceBand, ownerLeadId } from '@/lib/ownerAccuracy';
 import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
 import { listingNeedsFreshnessCheck, refreshStaleListings } from '@/lib/listingFreshness';
 import { collectPhones } from '@/lib/phoneCompliance';
@@ -85,6 +85,7 @@ import { useOwnerLookups } from '@/hooks/useOwnerLookups';
 import { usePricingSettings } from '@/hooks/usePricingSettings';
 import { FreeLookupCounter } from './FreeLookupCounter';
 import { OwnerContactSuccess } from './OwnerContactSuccess';
+import { ListingContactLine } from './ListingContactLine';
 import { findOwnerContact } from '@/lib/api/ownerContactLookup';
 import { hasNoEarlierCitySearch, reportFirstCitySearch } from '@/lib/funnelTracking';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -213,7 +214,7 @@ function ListingMatchBadge({ row, searchRows }: { row: RentCastListing; searchRo
         <p className="mt-1 text-xs">Listing evidence: {listingMatchScore(row, searchRows)}/100{checked ? ` · Contact evidence: ${Math.round(row.skip_trace_confidence!)}/100` : ''}. A match score is not proof of ownership.</p>
       </TooltipContent>
     </Tooltip>
-    {score < 40 && <Badge variant="outline" className="text-[10px]">Likely managed</Badge>}
+    {listingLikelyManaged(row, score) && <Badge variant="outline" className="text-[10px]">Likely managed</Badge>}
   </div>;
 }
 
@@ -891,6 +892,7 @@ export default function RentCastListingsContent({
         const next = { ...row, ...res.listing };
         patchListings([next]);
         if (res.matched) { found++; setContactResult(next); }
+        else if (next.contact_source === 'listing' && next.listing_contact_phone) { setContactResult(next); toast.info('Showing the phone number from the listing. No lookup or credits charged.'); }
         else setLookupMiss("We couldn't find contact info for this owner. No lookup or credits charged. Try another listing.");
       }
       if (found) toast.success('Owner contact found.');
@@ -902,9 +904,9 @@ export default function RentCastListingsContent({
   const lookupButton = (row: RentCastListing, index: number) => <div className="mt-3 space-y-1" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
     {index < 3 && !lookupAllowance.attempted && <Badge variant="outline" className="border-primary text-primary">Start here</Badge>}
     <Button className="min-h-11 w-full gap-2 whitespace-normal" disabled={!!busy}
-      onClick={() => row.owner_phone || row.owner_email ? setContactResult(row) : void runEnrich([row.rentcast_id || ownerRef(row)])}>
+      onClick={() => row.owner_phone || row.owner_email || (row.contact_source === 'listing' && row.listing_contact_phone) ? setContactResult(row) : void runEnrich([row.rentcast_id || ownerRef(row)])}>
       {busy === 'enrich' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-      {row.owner_phone || row.owner_email ? 'View contact info' : 'Find contact info'}
+      {row.owner_phone || row.owner_email || (row.contact_source === 'listing' && row.listing_contact_phone) ? 'View contact info' : 'Find contact info'}
     </Button>
   </div>;
 
@@ -1605,9 +1607,10 @@ export default function RentCastListingsContent({
                       <TableCell className="text-xs max-w-[200px]">
                         <div className="truncate">{ownerNameText(row.owner_name) || "Not yet identified"}</div>
                         <div className="text-muted-foreground truncate">
-                          {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_email ? <OwnerEmail email={row.owner_email} actions={false} /> : row.owner_match_status === 'unverified' ? 'Contacts hidden until reviewed' : row.owner_mailing_address || ""}
+                          {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_email ? <OwnerEmail email={row.owner_email} actions={false} /> : row.owner_match_status === 'unverified' && row.contact_source !== 'listing' ? 'Contacts hidden until reviewed' : row.owner_mailing_address || ""}
                         </div>
                         {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_phone && <OwnerPhone phone={row.owner_phone} phoneDetails={row.all_phones} leadId={ownerLeadId(row)} hideDnc={hideDnc} />}
+                        <ListingContactLine row={row} leadId={ownerLeadId(row)} hideDnc={hideDnc} />
                         <OwnerStatusBadges row={row} />
                         {lookupButton(row, index)}
                       </TableCell>
@@ -1667,6 +1670,7 @@ export default function RentCastListingsContent({
                     <OwnerFlagBadges flags={flagsFor(row)} className="mt-2" />
                     <ListingLinkButton row={row} className="mt-2 min-h-11" />
                     {row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified' && row.owner_phone && <OwnerPhone phone={row.owner_phone} phoneDetails={row.all_phones} leadId={ownerLeadId(row)} hideDnc={hideDnc} />}
+                    <ListingContactLine row={row} leadId={ownerLeadId(row)} hideDnc={hideDnc} />
                     {lookupButton(row, index)}
                   </div>
                 </div>
@@ -1792,6 +1796,7 @@ export default function RentCastListingsContent({
                     {detailRow.owner_portfolio_count != null && (
                       <div>Owner active rentals (batch): {detailRow.owner_portfolio_count}</div>
                     )}
+                    <ListingContactLine row={detailRow} leadId={ownerLeadId(detailRow)} />
                     <div>Phone: {detailRow.contact_accuracy_version === 2 && detailRow.owner_match_status !== 'unverified' ? collectPhones(detailRow.owner_phone, detailRow.all_phones).map(phone => <OwnerPhone key={phone} phone={phone} phoneDetails={detailRow.all_phones} leadId={ownerLeadId(detailRow)} />) : 'Hidden until reviewed'}</div>
                     <div>Email: {detailRow.contact_accuracy_version === 2 && detailRow.owner_match_status !== 'unverified' && detailRow.owner_email ? <OwnerEmail email={detailRow.owner_email} leadId={ownerLeadId(detailRow)} /> : "—"}</div>
                     <div>Verified on: {detailRow.last_verified_at ? new Date(detailRow.last_verified_at).toLocaleString() : 'Not checked'}</div>

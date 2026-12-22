@@ -81,6 +81,7 @@ export function OwnerPhone({ phone, hideDnc = false, blocked = false, actions = 
       {!hidden && (actions || unavailable || !normalizeUsPhone(phone) ? <span className={large ? 'break-all text-xl font-semibold' : 'break-all'}>{phone}</span> : <PhoneOutreachAction phone={phone} action="call" variant="link" size="sm" className="h-auto p-0 text-xs">{phone}</PhoneOutreachAction>)}
       {flagged && <PhoneBadge label="DNC" detail={checkedWarning(check)} danger />}
       {!flagged && check?.status !== 'checked' && <PhoneBadge label="DNC not checked" />}
+      {detail?.fromListing && <Badge variant="secondary">From listing</Badge>}
       {detail?.type && detail.type !== 'unknown' && <Badge variant="outline">{detail.type}</Badge>}
       {detail?.verifiedOwner && <Badge variant="secondary">Verified owner · Grade {detail.trestle?.grade}</Badge>}
       {detail?.sources?.includes('batchdata') && detail.sources.includes('tracerfy') && <Badge variant="outline">Confirmed by 2 sources</Badge>}
