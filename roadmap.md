@@ -1,5 +1,10 @@
 # Roadmap
 
+## Automatic Find Owners selection (December 22)
+- [x] Remove match boxes, auto-search missing city/types, and reuse loaded session results without repeat charges.
+- [x] Sort visible listings by existing match scores; preserve badges and lookup updates.
+- [x] 138 tests and build pass. Signed-in desktop/phone checks cover switching, empty/failed loads, city changes, manual search, missing-only Both and zero-credit reuse, using local responses with no real charges or paid provider calls.
+
 ## Find Owners listing scores (December 22)
 - [x] Compute shared pre-lookup and combined match scores; keep all weak matches visible in Possible.
 - [x] Test scoring rules, saved Las Vegas rentals (11 strong / 9 possible) and Arlington sales (5 strong / 1 possible), plus simulated contact outcomes and phone cards; 129 tests and build pass. Browser used a temporary test account with exact saved rows as local responses, no paid calls.

@@ -3,7 +3,7 @@ import { ownerNameText } from "@/lib/ownerName";
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
 import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
 import { OwnerEmail } from '@/components/owners/OwnerEmail';
-import { hasContactScore, isNoLongerListed, listingMatchScore, listingResultCategory, listingResultScore, ownerConfidenceBand, ownerLeadId } from '@/lib/ownerAccuracy';
+import { hasContactScore, isNoLongerListed, listingMatchScore, listingResultScore, ownerConfidenceBand, ownerLeadId } from '@/lib/ownerAccuracy';
 import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
 import { listingNeedsFreshnessCheck, refreshStaleListings } from '@/lib/listingFreshness';
 import { collectPhones } from '@/lib/phoneCompliance';
@@ -90,7 +90,7 @@ import { hasNoEarlierCitySearch, reportFirstCitySearch } from '@/lib/funnelTrack
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CREDIT_COSTS, useCredits } from "@/hooks/useCredits";
 
-type FilterTab = "sale-strong" | "sale-possible" | "rental-strong" | "rental-possible";
+import { citySessionKey, OwnerSearchSession, searchTypes, visibleOwnerRows } from "@/lib/ownerSearchSession";
 type SourceMode = "zillow" | "rentcast";
 type ListingType = "both" | "sale" | "rental";
 type ConfidenceFilter = "qualified" | "likely" | "high" | "all";
@@ -104,21 +104,13 @@ function reportAdminError(context: string, error: unknown) {
 }
 
 function keepTableView(row: RentCastListing, update: Partial<RentCastListing>, searchRows: RentCastListing[]): RentCastListing {
-  // Keep original listing evidence, not the old tab: combined scores now determine tabs.
+  // Preserve scraped evidence while contact enrichment updates the combined match score.
   return { ...row, ...update, listing_match_before_lookup: listingMatchScore(row, searchRows) } as RentCastListing;
 }
 
 function passesBestView(row: RentCastListing): boolean {
   // Weak matches belong in Possible; never drop them after contact enrichment.
   return true;
-}
-
-function tableCategory(row: RentCastListing, searchRows: RentCastListing[]): FilterTab {
-  return resultCategory(row, searchRows);
-}
-
-function resultCategory(row: RentCastListing, searchRows: RentCastListing[]): FilterTab {
-  return listingResultCategory(row, searchRows);
 }
 
 function formatListedDate(value?: string | null) {
@@ -398,7 +390,13 @@ export default function RentCastListingsContent({
   const [pagesFetched, setPagesFetched] = useState<number | null>(null);
   const [queryType, setQueryType] = useState<string | null>(null);
   const [endpointsCalled, setEndpointsCalled] = useState<string[]>([]);
-  const [filter, setFilter] = useState<FilterTab>("sale-strong");
+  const session = useRef(new OwnerSearchSession());
+  const searching = useRef(false);
+  const searchVersion = useRef(0);
+  const authVersion = useRef(0);
+  const pendingSearch = useRef<{ city: string; opts?: { firstFree?: boolean; type?: ListingType; reuse?: boolean } } | null>(null);
+  const loadedCity = useRef("");
+  const committedCity = useRef("");
   const [resultView, setResultView] = useState<ResultView>("best");
   const [listings, setListings] = useState<RentCastListing[]>([]);
   const [stats, setStats] = useState<RentCastStats | null>(null);
@@ -412,6 +410,23 @@ export default function RentCastListingsContent({
     "search" | "load" | "enrich" | "verify" | "import" | null
   >(null);
   const { canAfford, spendCredits } = useCredits();
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, auth) => {
+      if (session.current.bindUser(auth?.user.id || null)) {
+        authVersion.current++;
+        pendingSearch.current = null;
+        searchVersion.current++;
+        setListings([]);
+        loadedCity.current = "";
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (loadedCity.current) session.current.update(loadedCity.current, listings);
+  }, [listings]);
 
   useEffect(() => {
     let cancelled = false;
@@ -512,13 +527,13 @@ export default function RentCastListingsContent({
   }, [listings]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => {
-    return listings.filter((row) => {
+    return visibleOwnerRows(listings, listingType).filter((row) => {
       if (!showInactive && isNoLongerListed(row)) return false;
       if (resultView === "best" && !passesBestView(row)) return false;
       if (flaggedOnly && computeFlags(row, estimateFor(estimates, row)).length === 0) return false;
-      return tableCategory(row, listings) === filter;
+      return true;
     });
-  }, [listings, filter, resultView, flaggedOnly, estimates, showInactive]);
+  }, [listings, listingType, resultView, flaggedOnly, estimates, showInactive]);
 
   const openOwner = async (row: RentCastListing) => {
     await saveSearchResults([row], row.search_location || location.trim() || "");
@@ -533,15 +548,6 @@ export default function RentCastListingsContent({
   const allVisibleSelected =
     filtered.length > 0 &&
     filtered.every((r) => r.rentcast_id && selectedIds.has(r.rentcast_id));
-
-  const applyResult = (rows: RentCastListing[] | undefined, s?: RentCastStats | null) => {
-    // Recompute even old saved searches, then freeze the full set's scraped evidence
-    // so enriching one repeated contact cannot change the other rows' listing scores.
-    const loaded = (Array.isArray(rows) ? rows : []).map(row => ({ ...row, listing_match_before_lookup: undefined }));
-    setListings(loaded.map(row => ({ ...row, listing_match_before_lookup: listingMatchScore(row, loaded) })));
-    if (s) setStats(s);
-    setSelectedIds(new Set());
-  };
 
   const saveSearchResults = async (rows: RentCastListing[], searchLocation: string) => {
     if (!rows.length) return;
@@ -608,12 +614,36 @@ export default function RentCastListingsContent({
 
   const onSearch = async (
     locOverride?: string,
-    opts?: { firstFree?: boolean },
+    opts?: { firstFree?: boolean; type?: ListingType; reuse?: boolean },
   ): Promise<boolean> => {
+    if (searching.current) {
+      pendingSearch.current = { city: locOverride ?? location, opts };
+      return false;
+    }
+    if (busy && busy !== "search") return false;
+    const identityVersion = authVersion.current;
+    const selectedType = opts?.type ?? listingType;
     const loc = (locOverride ?? location).trim();
     if (!loc) {
       toast.error("Enter a city and state (e.g. Naperville, IL)");
       return false;
+    }
+    session.current.update(loadedCity.current, listings);
+    const missing = opts?.reuse ? session.current.missing(loc, selectedType) : searchTypes(selectedType);
+    const version = ++searchVersion.current;
+    committedCity.current = loc;
+    const showSession = () => {
+      if (version !== searchVersion.current) return;
+      loadedCity.current = loc;
+      setResultCity(loc.split(",")[0].trim());
+      const rows = session.current.rows(loc, selectedType);
+      setListings(rows);
+      setStoredTotal(rows.length);
+      setSelectedIds(new Set());
+    };
+    if (opts?.reuse) {
+      showSession();
+      if (!missing.length) return true;
     }
     if (!opts?.firstFree && !canAfford("scrape")) {
       toast.error(`You need ${CREDIT_COSTS.scrape} credit to run this search.`);
@@ -621,6 +651,7 @@ export default function RentCastListingsContent({
     }
     setBannerDismissed(false);
     setResultCity(loc.split(",")[0].trim());
+    searching.current = true;
     setBusy("search");
     try {
       const { data: access } = await (supabase as any).rpc("check_city_access", { p_location: loc });
@@ -629,6 +660,8 @@ export default function RentCastListingsContent({
         return false;
       }
       const { data: auth } = await supabase.auth.getUser();
+      session.current.bindUser(auth.user?.id || null);
+      if (identityVersion !== authVersion.current) return false;
       const firstSearchFor = auth.user && (await hasNoEarlierCitySearch(auth.user.id)) ? auth.user.id : null;
       if (auth.user) {
         const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -639,14 +672,23 @@ export default function RentCastListingsContent({
           .ilike("search_location", loc)
           .gte("updated_at", cutoff)
           .order("updated_at", { ascending: false });
+        if (identityVersion !== authVersion.current) return false;
         const cachedRows = (cached ?? [])
-          .filter((row: { listing_kind?: string }) => listingType === "both" || row.listing_kind === listingType)
+          .filter((row: { listing_kind?: string }) => missing.includes(row.listing_kind as "sale" | "rental"))
           .map((row: { listing_data: RentCastListing }) => row.listing_data);
         if (cachedRows.length) {
-          applyResult(cachedRows.slice(0, Math.max(1, Number(limit) || 50)));
-          setStoredTotal(cachedRows.length);
-          toast.success(`Loaded ${cachedRows.length} saved listings from the last 24 hours · no credit used`);
-          return true;
+          for (const type of missing) {
+            const rows = cachedRows.filter((row: RentCastListing) => row.listing_kind === type);
+            if (rows.length) session.current.record(loc, type, rows.slice(0, Math.max(1, Number(limit) || 50)).map((row: RentCastListing) => ({ ...row, listing_match_before_lookup: listingMatchScore({ ...row, listing_match_before_lookup: undefined }, rows) })));
+          }
+          showSession();
+          // A partial saved set must not suppress the missing type's search.
+          const stillMissing = session.current.missing(loc, selectedType);
+          if (stillMissing.length) missing.splice(0, missing.length, ...stillMissing);
+          else {
+            toast.success(`Loaded ${cachedRows.length} saved listings from the last 24 hours · no credit used`);
+            return true;
+          }
         }
       }
       const ok = await scraperBackendApi.isScraperBackendReachable();
@@ -656,22 +698,28 @@ export default function RentCastListingsContent({
         return false;
       }
       if (source === "zillow") {
-        const types = listingType === "both" ? (["sale", "rental"] as const) : [listingType];
+        const types = missing;
         const responses = await Promise.all(
           types.map((type) => rentcastApi.zillowSearch({ location: loc, type, save: true })),
         );
-        const rows = responses.flatMap((res) => res.listings || []).slice(0, Math.max(1, Number(limit) || 50));
+        if (identityVersion !== authVersion.current) return false;
+        const rows = responses.flatMap((res, index) => (res.listings || []).map(row => ({ ...row, listing_kind: types[index] })));
         const failed = responses.filter((res) => !res.success && !res.listings?.length);
         if (failed.length === responses.length) {
           failed.forEach((res) => reportAdminError("Owner search failed", res.error));
           toast.error(SAFE_RESULTS_ERROR);
-          applyResult([]);
+          showSession();
           return false;
         }
         setZillowStats(responses[0]?.stats || null);
-        applyResult(rows);
-        setStoredTotal(rows.length);
-        setQueryType(listingType);
+        responses.forEach((res, index) => {
+          if (res.success || res.listings?.length) {
+            const set = (res.listings || []).map(row => ({ ...row, listing_kind: types[index] }));
+            session.current.record(loc, types[index], set.slice(0, Math.max(1, Number(limit) || 50)).map(row => ({ ...row, listing_match_before_lookup: listingMatchScore({ ...row, listing_match_before_lookup: undefined }, set) })));
+          }
+        });
+        showSession();
+        setQueryType(selectedType);
         await saveSearchResults(rows, loc);
         await spendCredits("scrape", 1, loc);
         if (firstSearchFor) reportFirstCitySearch(firstSearchFor);
@@ -689,7 +737,7 @@ export default function RentCastListingsContent({
               : 0;
       const res = await rentcastApi.search({
         location: loc,
-        type: listingType,
+        type: missing.length === 2 ? "both" : missing[0],
         limit: Math.max(1, Math.min(Number(limit) || 50, 200)),
         save: true,
         likely_only: minConfidence >= 60,
@@ -699,11 +747,12 @@ export default function RentCastListingsContent({
         max_scan: Number(maxScan) || 500,
         market_status: marketStatus,
       });
+      if (identityVersion !== authVersion.current) return false;
       applyQueryMeta(res);
       if (!res.success && !res.listings?.length) {
         reportAdminError("Owner search failed", res.error);
         toast.error(SAFE_RESULTS_ERROR);
-        applyResult([], res.stats || null);
+        showSession();
         setDiagnostic(diagnosticMode ? res.diagnostic || null : null);
         setPoolStats(res.pool_stats || null);
         setMaxFetch(res.max_fetch ?? null);
@@ -711,7 +760,12 @@ export default function RentCastListingsContent({
         setPagesFetched(res.pages_fetched ?? res.diagnostic?.pages_fetched ?? null);
         return false;
       }
-      applyResult(res.listings, res.stats || null);
+      for (const type of missing) {
+        const set = (res.listings || []).filter(row => row.listing_kind === type);
+        session.current.record(loc, type, set.map(row => ({ ...row, listing_match_before_lookup: listingMatchScore({ ...row, listing_match_before_lookup: undefined }, set) })));
+      }
+      showSession();
+      setStats(res.stats || null);
       await saveSearchResults(res.listings || [], loc);
       await spendCredits("scrape", 1, loc);
       if (firstSearchFor) reportFirstCitySearch(firstSearchFor);
@@ -755,8 +809,22 @@ export default function RentCastListingsContent({
       toast.error(SAFE_RESULTS_ERROR);
       return false;
     } finally {
+      searching.current = false;
       setBusy(null);
+      const pending = pendingSearch.current;
+      pendingSearch.current = null;
+      if (pending) void onSearch(pending.city, pending.opts);
     }
+  };
+
+  const selectType = (type: ListingType) => {
+    setListingType(type);
+    if (location.trim()) void onSearch(undefined, { type, reuse: true });
+  };
+  const commitCity = (city: string) => {
+    if (!city.trim() || citySessionKey(city) === citySessionKey(committedCity.current)) return;
+    setLocation(city);
+    void onSearch(city);
   };
 
   const onLoadSaved = async () => {
@@ -766,14 +834,37 @@ export default function RentCastListingsContent({
       if (!auth.user) throw new Error("Not authenticated");
       let query = (supabase as any)
         .from("owner_search_results")
-        .select("listing_data")
+        .select("listing_data, listing_kind, search_location")
         .eq("user_id", auth.user.id)
         .order("updated_at", { ascending: false })
         .limit(500);
       const { data, error } = await query;
       if (error) throw error;
-      const rows = (data || []).map((record: { listing_data: RentCastListing }) => record.listing_data);
-      applyResult(rows);
+      session.current.bindUser(auth.user.id);
+      session.current.update(loadedCity.current, listings);
+      const records = data || [];
+      const groups = new Map<string, RentCastListing[]>();
+      for (const record of records) {
+        const row = { ...record.listing_data, listing_kind: record.listing_kind || record.listing_data?.listing_kind } as RentCastListing;
+        const city = record.search_location || row.search_location;
+        if (!city) continue;
+        const key = citySessionKey(city);
+        groups.set(key, [...(groups.get(key) || []), row]);
+      }
+      groups.forEach((rows, city) => {
+        for (const type of searchTypes("both")) {
+          const set = rows.filter(row => row.listing_kind === type);
+          if (set.length) session.current.record(city, type, set.map(row => ({ ...row, listing_match_before_lookup: listingMatchScore({ ...row, listing_match_before_lookup: undefined }, set) })));
+        }
+      });
+      const city = location.trim() || records[0]?.search_location || records[0]?.listing_data?.search_location || "";
+      loadedCity.current = city;
+      committedCity.current = city;
+      setLocation(city);
+      setResultCity(city.split(",")[0].trim());
+      const rows = session.current.rows(city, listingType);
+      setListings(rows);
+      setSelectedIds(new Set());
       setStoredTotal(rows.length);
       toast.success(`Loaded ${rows.length} saved results`);
     } catch (e: unknown) {
@@ -1036,14 +1127,26 @@ export default function RentCastListingsContent({
         <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border/40 bg-muted/20 p-3">
           <div className="w-full space-y-1 sm:w-52">
             <label className="text-[11px] text-muted-foreground">City, State</label>
-            <div onKeyDown={(e) => e.key === "Enter" && onSearch()}>
-              <CityAutocomplete value={location} onChange={setLocation} />
+            <div onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void onSearch(); } }}
+              onBlur={(e) => {
+                const next = e.relatedTarget as HTMLElement | null;
+                if (next?.closest('button,[role="combobox"]') || e.currentTarget.contains(next)) return;
+                if (committedCity.current && /^[^,]+,\s*[a-z]{2}$/i.test(location.trim())) commitCity(location);
+              }}>
+              <CityAutocomplete value={location} onChange={(city) => {
+                if (citySessionKey(city) !== citySessionKey(location)) {
+                  searchVersion.current++;
+                  setListings([]);
+                  loadedCity.current = "";
+                }
+                setLocation(city);
+              }} onSelect={commitCity} />
             </div>
           </div>
           <div className="w-full space-y-1 sm:w-36">
             <label className="text-[11px] text-muted-foreground">Looking for</label>
-            <Select value={listingType} onValueChange={(v) => setListingType(v as ListingType)}>
-              <SelectTrigger>
+            <Select value={listingType} disabled={!!busy} onValueChange={(v) => selectType(v as ListingType)}>
+              <SelectTrigger aria-label="Looking for">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1403,24 +1506,6 @@ export default function RentCastListingsContent({
         )}
 
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {(
-              [
-                ["sale-strong", "Selling – strong match"],
-                ["sale-possible", "Selling – possible"],
-                ["rental-strong", "Renting – strong match"],
-                ["rental-possible", "Renting – possible"],
-              ] as const
-            ).map(([key, label]) => (
-            <Button
-              key={key}
-              size="sm"
-              className="min-h-11 whitespace-normal text-xs sm:min-h-9"
-              variant={filter === key ? "default" : "outline"}
-              onClick={() => setFilter(key)}
-            >
-              {label}
-            </Button>
-          ))}
           <label className="col-span-2 flex min-h-11 items-center gap-2 text-xs text-muted-foreground cursor-pointer sm:ml-auto">
             <Checkbox className="h-6 w-6 sm:h-4 sm:w-4" checked={flaggedOnly} onCheckedChange={(v) => setFlaggedOnly(v === true)} aria-label="Show only flagged owners" />
             Flagged only (price dropped, 30+ days, above market)
