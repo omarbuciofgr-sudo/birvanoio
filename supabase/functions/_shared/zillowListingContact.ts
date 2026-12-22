@@ -3,7 +3,7 @@
 import { isEntityOwner } from './ownerAccuracy.ts';
 
 export type ListingContactRole = 'owner' | 'agent' | 'management' | 'unknown';
-export interface ListingContact { name: string | null; phone: string | null; role: ListingContactRole; business: string | null }
+export interface ListingContact { name: string | null; phone: string | null; role: ListingContactRole; business: string | null; roleReason?: string; roleEvidence?: RoleEvidence }
 
 const COMPANY = /\b(property|properties|management|mgmt|managers?|realty|realtors?|real estate|rentals?|leasing|homes|housing|group|associates|brokers?|brokerage|apartments?|residential|investments?|investors?|holdings|capital|partners|company|corp|inc|llc|llp|ltd|team|agency|services|solutions|enterprises|communities|living)\b/i;
 const GENERIC = /^(the )?(property )?(owner|landlord|lister|seller|manager)s?$/i;
@@ -25,25 +25,46 @@ export const isManagedListingRole = (role?: unknown): boolean => role === 'agent
 /** A listing shows only a first name ("Mai"): usable for a partial match, never as a full name. */
 export const isFirstNameOnly = (name?: string | null): boolean => !!name && /^[A-Za-z'’-]{3,}$/.test(name.trim());
 
-/** Who the listing says posted it. `label` is the page's own "Listed by …" wording when we have it. */
-export function listingContactRole(input: { name?: string | null; business?: string | null; label?: string | null; agentBadge?: boolean }): ListingContactRole {
-  const label = (input.label ?? '').toLowerCase().replace(/_/g, ' ');
-  if (input.agentBadge || /agent|broker|realtor/.test(label)) return 'agent';
-  if (/manage|company|builder|bank|lender/.test(label)) return 'management';
-  if (input.business || isCompanyContactName(input.name)) return 'management';
-  if (/owner|landlord/.test(label)) return 'owner';
-  return input.name || label ? 'owner' : 'unknown';
+export interface RoleEvidence { agentBadgeType?: string | null; label?: string | null; licenseNumber?: string | null; byOwner?: boolean }
+export function byOwnerListing(listing: Record<string, any>): boolean {
+  const raw = listing.reason_codes;
+  const codes = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw : [];
+  return codes.includes('ZILLOW_BY_OWNER') || codes.includes('ZILLOW_OWNER_POSTED');
 }
 
-function contact(nameValue: unknown, phoneValue: unknown, businessValue: unknown, label: string | null, agentBadge: boolean, assumeOwner: boolean): ListingContact | null {
+/** Profile URLs are not evidence: individual Rental Manager landlords have them too. */
+export function listingContactDecision(input: { name?: string | null; business?: string | null; label?: string | null; agentBadge?: boolean; agentBadgeType?: string | null; licenseNumber?: string | null; byOwner?: boolean }): { role: ListingContactRole; roleReason: string } {
+  const label = (input.label ?? '').toLowerCase().replace(/_/g, ' ');
+  if (input.agentBadge || /\b(agent|broker|realtor)\b/i.test((input.agentBadgeType ?? '').replace(/_/g, ' '))) return { role: 'agent', roleReason: 'agent badge' };
+  if (/\b(agent|broker|realtor)\b/.test(label)) return { role: 'agent', roleReason: 'listed-by label' };
+  if (clean(input.licenseNumber)) return { role: 'agent', roleReason: 'license number' };
+  if (clean(input.business)) return { role: /\b(realty|realtors?|brokerage|brokers?)\b/i.test(input.business!) ? 'agent' : 'management', roleReason: 'business name' };
+  if (isCompanyContactName(input.name)) return { role: 'management', roleReason: 'company-like name' };
+  if (/manage|company|builder|bank|lender/.test(label)) return { role: 'management', roleReason: 'listed-by label' };
+  if (input.byOwner) return { role: 'owner', roleReason: 'by-owner filter' };
+  if (/owner|landlord/.test(label)) return { role: 'owner', roleReason: 'listed-by label' };
+  return input.name ? { role: 'owner', roleReason: 'individual contact, no agent evidence' } : { role: 'unknown', roleReason: 'no role evidence' };
+}
+export function listingContactRole(input: Parameters<typeof listingContactDecision>[0]): ListingContactRole {
+  return listingContactDecision(input).role;
+}
+
+/** Re-decides even legacy cache entries, never trusting their old derived agent role. */
+export function reclassifyListingContact(found: ListingContact, listing: Record<string, any> = {}): ListingContact {
+  const roleEvidence = { ...found.roleEvidence, byOwner: byOwnerListing(listing) || found.roleEvidence?.byOwner === true };
+  return { ...found, ...listingContactDecision({ name: found.name, business: found.business, ...roleEvidence }), roleEvidence };
+}
+
+function contact(nameValue: unknown, phoneValue: unknown, businessValue: unknown, label: string | null, agentBadgeType: string | null, assumeOwner: boolean, licenseNumber: string | null = null): ListingContact | null {
   let name = clean(nameValue);
   const business = clean(businessValue);
   const phone = formatPhone(phoneValue);
   if (!name && !phone && !business) return null;
   const generic = !!name && GENERIC.test(name);
   if (generic) name = null;
-  const role = listingContactRole({ name, business, label: label ?? (generic || assumeOwner ? 'owner' : null), agentBadge });
-  return { name: name ?? (isManagedListingRole(role) ? business : null), phone, role, business };
+  const roleEvidence = { label: label ?? (generic || assumeOwner ? 'owner' : null), agentBadgeType, licenseNumber };
+  const decision = listingContactDecision({ name, business, ...roleEvidence });
+  return { name: name ?? (isManagedListingRole(decision.role) ? business : null), phone, ...decision, business, roleEvidence };
 }
 
 /** Parses a "Listed by: Name, (702) 555-0100" line as it reads on the listing page. */
@@ -52,16 +73,16 @@ export function parseListedByText(text: string): ListingContact | null {
   if (!match) return null;
   const phone = /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.exec(match[2])?.[0] ?? null;
   const name = match[2].replace(phone ?? '', '').replace(/[,·|]+\s*$/, '').replace(/^[\s,·|]+/, '');
-  return contact(name, phone, null, clean(match[1]), false, false);
+  return contact(name, phone, null, clean(match[1]), null, false);
 }
 
 /** Zillow's contact-form data for a listing: an unbadged individual is what the page labels "property owner". */
 // deno-lint-ignore no-explicit-any
-export function parseZillowContactResponse(body: any): ListingContact | null {
+export function parseZillowContactResponse(body: any, listing: Record<string, any> = {}): ListingContact | null {
   const info = body?.propertyInfo?.agentInfo;
   if (!info || typeof info !== 'object') return null;
-  const agentBadge = /agent|broker/i.test(String(info.agentBadgeType ?? '')) || !!clean(info.profileUrl);
-  return contact(info.displayName, info.phoneNumber, info.businessName, null, agentBadge, true);
+  const found = contact(info.displayName, info.phoneNumber, info.businessName, clean(info.listedByLabel), clean(info.agentBadgeType), true, clean(info.licenseNumber ?? info.agentLicenseNumber));
+  return found ? reclassifyListingContact(found, listing) : null;
 }
 
 /** Fallback: the listing page's embedded data (escaped JSON inside the HTML). */
@@ -71,14 +92,14 @@ export function parseZillowDetailHtml(html: string): ListingContact | null {
   if (listed) {
     const id = field(listed, 'id');
     const text = (kind: string) => new RegExp(`\\\\?"id\\\\?":\\\\?"${kind}\\\\?",\\\\?"text\\\\?":\\\\?"([^"\\\\]+)`).exec(listed)?.[1] ?? null;
-    const found = contact(text('NAME'), text('PHONE'), null, id, false, false);
+    const found = contact(text('NAME'), text('PHONE'), null, id, null, false);
     if (found) return found;
   }
   const at = html.search(/\\?"attributionInfo\\?":/);
   if (at < 0) return null;
   const scope = html.slice(at, at + 1200);
   const agent = field(scope, 'agentName'), broker = field(scope, 'brokerName');
-  return contact(agent ?? broker, field(scope, 'agentPhoneNumber') ?? field(scope, 'brokerPhoneNumber'), agent ? broker : null, agent ? 'agent' : broker ? 'broker' : null, false, true);
+  return contact(agent ?? broker, field(scope, 'agentPhoneNumber') ?? field(scope, 'brokerPhoneNumber'), agent ? broker : null, field(scope, 'listedBy') ?? (broker ? 'broker' : null), field(scope, 'agentBadgeType'), true, field(scope, 'agentLicenseNumber'));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -128,6 +149,7 @@ export function listingContactFields(found: ListingContact, checkedAt = new Date
   return {
     listing_contact_name: found.name, listing_contact_phone: found.phone, listing_contact_role: found.role,
     listing_contact_business: found.business, listing_contact_checked_at: checkedAt,
+    listing_contact_role_reason: found.roleReason ?? 'no role evidence', listing_contact_role_evidence: found.roleEvidence ?? {},
   };
 }
 
@@ -138,9 +160,10 @@ export async function zillowListingContact(admin: any, listing: Record<string, a
   if (!zpid) return null;
   const key = { provider: 'zillow_listing', cache_key: zpid };
   const { data: cached } = await admin.from('owner_provider_cache').select('response,expires_at').match(key).maybeSingle();
-  if (cached?.response && Date.parse(cached.expires_at) > Date.now()) return cached.response as ListingContact;
+  if (cached?.response && Date.parse(cached.expires_at) > Date.now()) return reclassifyListingContact(cached.response as ListingContact, listing);
   // deno-lint-ignore no-explicit-any
-  const found = await fetchZillowListingContact(zpid, listing.listing_url ?? listing.source_url, (globalThis as any).Deno?.env.get('FIRECRAWL_API_KEY'));
+  const fetched = await fetchZillowListingContact(zpid, listing.listing_url ?? listing.source_url, (globalThis as any).Deno?.env.get('FIRECRAWL_API_KEY'));
+  const found = fetched ? reclassifyListingContact(fetched, listing) : null;
   if (found) await admin.from('owner_provider_cache').upsert({ ...key, response: found, expires_at: new Date(Date.now() + 30 * 86400000).toISOString() });
   return found;
 }

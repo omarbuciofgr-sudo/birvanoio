@@ -1,5 +1,10 @@
 # Roadmap
 
+## Zillow listing role correction (December 22)
+- [x] Remove profile-link agent inference, retain explicit role evidence, and explain chips.
+- [x] Repair 41 cached contacts and 40 saved rows without fetches/credits; Spartan listing score restores 55 → 85, combined 56.
+- [x] 164 tests pass; signed-in test-user preview verifies Owner/evidence tooltip on owner page and results, Medium 56 and no Likely managed tag. Local responses only; build passes; tracerfy-skip-trace deployed.
+
 ## Automatic Find Owners selection (December 22)
 - [x] Remove match boxes, auto-search missing city/types, and reuse loaded session results without repeat charges.
 - [x] Sort visible listings by existing match scores; preserve badges and lookup updates.

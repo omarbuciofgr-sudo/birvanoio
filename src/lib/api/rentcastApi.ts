@@ -50,6 +50,7 @@ export type RentCastListing = {
   listing_contact_phone?: string | null;
   listing_contact_role?: 'owner' | 'agent' | 'management' | 'unknown' | null;
   listing_contact_checked_at?: string | null;
+  listing_contact_role_reason?: string | null;
   /** 'listing' when the only phone we have is the one shown on the listing. */
   contact_source?: string | null;
   scraped_listing_contact_name?: string | null;

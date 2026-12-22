@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { OwnerPhone } from '@/components/compliance/OwnerPhone';
 import { listingContactRoleLabel, type ListingMatchRow } from '@/lib/ownerAccuracy';
@@ -10,7 +11,7 @@ export function ListingContactLine({ row, leadId, hideDnc, actions, large }: { r
   const role = listingContactRoleLabel(row.listing_contact_role);
   const tags = <>
     <Badge variant="secondary" className="text-[10px] font-normal">From listing</Badge>
-    {role && <Badge variant="outline" className="text-[10px] font-normal">{role}</Badge>}
+    {role && <Tooltip><TooltipTrigger asChild><Badge tabIndex={0} variant="outline" className="text-[10px] font-normal">{role}</Badge></TooltipTrigger><TooltipContent>{row.listing_contact_role_reason ?? 'No role evidence saved'}</TooltipContent></Tooltip>}
   </>;
   // With call buttons the phone gets its own line; in a table row everything stays on one wrapping line.
   if (actions) return <div className="space-y-2" data-testid="listing-contact">

@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { contactFound } from '../_shared/ownerContact.ts';
 import { ownerNameString } from '../_shared/ownerName.ts';
 import { checkPhones } from '../_shared/checkPhones.ts';
-import { isManagedListingRole, listingContactFields, zillowListingContact, zillowZpid } from '../_shared/zillowListingContact.ts';
+import { isManagedListingRole, reclassifyListingContact, listingContactFields, zillowListingContact, zillowZpid } from '../_shared/zillowListingContact.ts';
 import { accurateOwnerListingFields, lookupAccurateOwnerContact, type AccurateOwnerContact } from '../_shared/ownerContactAccuracy.ts';
 
 const corsHeaders = {
@@ -31,13 +31,16 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 
 /** Reads the listing's own "Listed by" contact once and keeps it on the user's saved row. */
 async function withListingContact(admin: any, userId: string, listingId: string, listing: Record<string, any>) {
-  if (listing.listing_contact_checked_at || !zillowZpid(listing)) return listing;
-  const found = await zillowListingContact(admin, listing).catch(() => null);
+  if (!zillowZpid(listing)) return listing;
+  if (listing.listing_contact_checked_at && listing.listing_contact_role_reason) return listing;
+  const found = listing.listing_contact_checked_at
+    ? reclassifyListingContact({ name: listing.listing_contact_name ?? null, phone: listing.listing_contact_phone ?? null, business: listing.listing_contact_business ?? null, role: listing.listing_contact_role ?? 'unknown', roleEvidence: listing.listing_contact_role_evidence }, listing)
+    : await zillowListingContact(admin, listing).catch(() => null);
   if (!found) return listing;
-  const next = { ...listing, ...listingContactFields(found) };
+  const next = { ...listing, ...listingContactFields(found, listing.listing_contact_checked_at ?? new Date().toISOString()) };
   const { error } = await admin.from('owner_search_results').update({ listing_data: next, updated_at: new Date().toISOString() }).eq('user_id', userId).eq('external_id', listingId);
   if (error) console.error('[Skip Trace] Listing contact not saved');
-  if (found.phone) await checkPhones(admin, [found.phone]).catch(() => console.error('[Skip Trace] Phone check unavailable'));
+  if (found.phone && !listing.listing_contact_checked_at) await checkPhones(admin, [found.phone]).catch(() => console.error('[Skip Trace] Phone check unavailable'));
   return next;
 }
 /** The owner's own number from the listing; an agent's or manager's number is never treated as the owner's. */
@@ -162,7 +165,7 @@ Deno.serve(async (req) => {
     const found = contactFound(data);
     // What the listing itself shows always stays on the row, even when the provider finds nothing.
     const listingOnly = !found.phone && !found.email && !!listingPhone;
-    const kept = listing?.listing_contact_checked_at ? { listing_contact_name: listing.listing_contact_name ?? null, listing_contact_phone: listing.listing_contact_phone ?? null, listing_contact_role: listing.listing_contact_role ?? null } : {};
+    const kept = listing?.listing_contact_checked_at ? { listing_contact_name: listing.listing_contact_name ?? null, listing_contact_phone: listing.listing_contact_phone ?? null, listing_contact_role: listing.listing_contact_role ?? null, listing_contact_role_reason: listing.listing_contact_role_reason ?? null, listing_contact_role_evidence: listing.listing_contact_role_evidence ?? {} } : {};
     const next = listing ? { ...listing, ...accurateOwnerListingFields(result), ...kept, ...(listingOnly ? { contact_status: 'phone_only', contact_source: 'listing' } : {}) } : null;
     const { data: charge, error: finishError } = await admin.rpc('finish_owner_contact_lookup', {
       p_id: auditId, p_phone: found.phone, p_email: found.email, p_listing: next,

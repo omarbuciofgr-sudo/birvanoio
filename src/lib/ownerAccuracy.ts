@@ -64,7 +64,7 @@ export function ownerListingPhone(row: { listing_contact_phone?: string | null; 
 }
 
 export function listingContactRoleLabel(role?: string | null): string | null {
-  return role === 'owner' ? 'Property owner' : role === 'agent' ? 'Agent' : role === 'management' ? 'Management company' : null;
+  return role === 'owner' ? 'Owner' : role === 'agent' ? 'Agent' : role === 'management' ? 'Management company' : null;
 }
 
 /** Under 40, or the listing itself names an agent or manager. Rows are tagged, never hidden. */

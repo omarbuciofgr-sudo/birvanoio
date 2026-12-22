@@ -138,3 +138,11 @@ test('only an owner-listed phone is offered as the owner phone, never an agent o
   expect(ownerListingPhone({ listing_contact_phone: '(719) 417-8353', listing_contact_role: 'management', listing_contact_checked_at: checked })).toBeNull();
   expect(ownerListingPhone({ listing_contact_phone: '(702) 430-2744', listing_contact_role: 'owner' })).toBeNull();
 });
+
+test('correcting a profile-only agent to owner restores the listing penalty without altering contact scores', () => {
+  const row = { ...house, days_on_market: 2, listing_contact_name: 'Lai', listing_contact_checked_at: '2026-12-22T00:00:00Z', skip_trace_confidence: 26, owner_match_status: 'unverified' };
+  expect(listingMatchScore({ ...row, listing_contact_role: 'agent' })).toBe(55);
+  expect(listingMatchScore({ ...row, listing_contact_role: 'owner' })).toBe(85);
+  expect(listingResultScore({ ...row, listing_contact_role: 'agent' })).toBe(41);
+  expect(listingResultScore({ ...row, listing_contact_role: 'owner' })).toBe(56);
+});
