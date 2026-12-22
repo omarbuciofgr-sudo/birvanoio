@@ -1,7 +1,7 @@
 import { verifySavedOwnerRows } from '@/lib/ownerVerification';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchPhoneChecks, normalizeUsPhone, phoneExportColumns, type PhoneCheck } from '@/lib/phoneCompliance';
-import { isNoLongerListed, listingStatusLabel, ownerConfidenceBand, ownerEmails, ownerMatchLabel, ownerPhones, ownerScore } from '@/lib/ownerAccuracy';
+import { isNoLongerListed, listingContactRoleLabel, listingStatusLabel, ownerConfidenceBand, ownerEmails, ownerMatchLabel, ownerPhones, ownerScore } from '@/lib/ownerAccuracy';
 import type { OwnerEmailDetail, OwnerPhoneDetail } from '@/lib/ownerContactTypes';
 
 export type OwnerExportRow = {
@@ -31,6 +31,10 @@ export type OwnerExportRow = {
   contact_accuracy_version?: number | null;
   source_type?: string | null;
   lead_type?: string | null;
+  listing_contact_name?: string | null;
+  listing_contact_phone?: string | null;
+  listing_contact_role?: string | null;
+  listing_contact_checked_at?: string | null;
 };
 
 function csvCell(value: unknown) { return `"${String(value ?? '').replace(/"/g, '""')}"`; }
@@ -42,7 +46,9 @@ export async function buildOwnerAccuracyCsv(inputRows: OwnerExportRow[], exclude
   const phonesByRow = rows.map(row => ownerPhones({ owner_phone: row.owner_phone ?? row.phone, all_phones: row.all_phones }));
   const allPhones = phonesByRow.flat();
   const allEmails = rows.flatMap(row => ownerEmails({ owner_email: row.owner_email ?? row.email, all_emails: row.all_emails }));
-  const checks = await fetchPhoneChecks(allPhones.map(phone => phone.number));
+  // The contact printed on the listing itself is exported in its own columns, under the same DNC rules.
+  const listingPhones = rows.map(row => row.listing_contact_checked_at ? row.listing_contact_phone?.trim() || null : null);
+  const checks = await fetchPhoneChecks([...allPhones.map(phone => phone.number), ...listingPhones.filter((p): p is string => !!p)]);
   const values = [...new Set([...allPhones.map(p => p.number), ...allEmails.map(e => e.address)])];
   const privateWrong = new Set<string>();
   const globalWrong = new Set<string>();
@@ -59,7 +65,7 @@ export async function buildOwnerAccuracyCsv(inputRows: OwnerExportRow[], exclude
     if (phone.hiddenBad || phone.tcpa || privateWrong.has(phone.number) || check?.suppressed || check?.tcpa_litigator) return null;
     return phoneExportColumns(phone.number, check, excludeDnc)[0] || null;
   };
-  const header = ['Address', 'Owner name', 'Owner match', 'Owner match source', 'Best phone', 'Phone type', 'Phone score', 'Phone verified', 'Phone grade', 'Recently active', 'Other phones', 'Verified email(s)', 'Confidence', 'Score', 'Listing status', 'Verified on', 'DNC', 'DNC checked', 'Source URL'];
+  const header = ['Address', 'Owner name', 'Owner match', 'Owner match source', 'Best phone', 'Phone type', 'Phone score', 'Phone verified', 'Phone grade', 'Recently active', 'Other phones', 'Verified email(s)', 'Confidence', 'Score', 'Listing status', 'Verified on', 'DNC', 'DNC checked', 'Source URL', 'Listing contact', 'Listing phone', 'Listing contact role'];
   const output: unknown[][] = [header];
   rows.forEach((row, index) => {
     const generalBusinessLead = (row.industry && row.industry !== 'Real Estate') || (row.source_type && row.source_type !== 'real_estate_scraper') || (row.lead_type && !['person', 'fsbo', 'frbo', 'for_sale', 'for_rent', 'sale', 'rent'].includes(row.lead_type));
@@ -79,6 +85,7 @@ export async function buildOwnerAccuracyCsv(inputRows: OwnerExportRow[], exclude
       bestValue[0], best?.type ?? '', best?.score ?? '', best?.verifiedOwner ? 'Yes' : best?.trestle ? 'No' : 'Not checked', best?.trestle?.grade ?? '', best?.reachable === true ? 'Yes' : best ? 'No' : '', others,
       emails.map(emailText).join('; '), `${ownerConfidenceBand(score)} ${score}`, score,
       listingStatusLabel(row), row.last_verified_at ?? '', bestValue[1], bestValue[2], row.listing_url ?? row.source_url ?? '',
+      row.listing_contact_checked_at ? row.listing_contact_name ?? '' : '', listingPhones[index] ? availablePhone({ number: listingPhones[index]! }, checks[normalizeUsPhone(listingPhones[index]) ?? '']) ?? '' : '', listingPhones[index] || row.listing_contact_checked_at && row.listing_contact_name ? listingContactRoleLabel(row.listing_contact_role) ?? '' : '',
     ]);
   });
   return { csv: output.map(row => row.map(csvCell).join(',')).join('\n'), count: rows.length, excludedInactive };

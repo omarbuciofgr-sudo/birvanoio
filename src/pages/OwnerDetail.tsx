@@ -4,6 +4,8 @@ import { useContactFeedback } from '@/hooks/useContactFeedback';
 import { ownerNameText } from "@/lib/ownerName";
 import { FreeLookupCounter } from '@/components/rentcast/FreeLookupCounter';
 import { OwnerContactSuccess } from '@/components/rentcast/OwnerContactSuccess';
+import { ListingContactLine } from '@/components/rentcast/ListingContactLine';
+import { ownerListingPhone } from '@/lib/ownerAccuracy';
 import { PhoneOutreachAction } from '@/components/compliance/OwnerPhone';
 import { LeadPlanCard } from "@/components/plans/LeadPlanCard";
 import { listingLink } from "@/lib/listingLink";
@@ -171,6 +173,7 @@ export default function OwnerDetail() {
       const res = await findOwnerContact(id);
       setRow({ ...row, ...res.listing });
       if (res.matched) toast.success('Owner contact found.');
+      else if (res.listing?.contact_source === 'listing' && res.listing.listing_contact_phone) toast.info('Showing the phone number from the listing. No lookup or credits charged.');
       else setLookupMiss(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Contact lookup is temporarily unavailable.');
@@ -208,8 +211,11 @@ export default function OwnerDetail() {
   }
 
   const days = daysListed(row, estimate);
-  const hasContact = !!(row.owner_phone || row.owner_email);
+  const listingPhone = ownerListingPhone(row);
+  const hasContact = !!(row.owner_phone || row.owner_email || (row.contact_source === 'listing' && listingPhone));
   const contactsVerifiedForDisplay = row.contact_accuracy_version === 2 && row.owner_match_status !== 'unverified';
+  // The looked-up owner phone when it is verified, otherwise the owner's own number from the listing.
+  const callPhone = (contactsVerifiedForDisplay && !phoneFeedback.hidden ? row.owner_phone : null) || listingPhone;
 
   return (
     <DashboardLayout>
@@ -268,7 +274,7 @@ export default function OwnerDetail() {
               selling={!rental}
               leadId={leadId}
               listingId={externalId}
-              phone={contactsVerifiedForDisplay && !phoneFeedback.hidden ? row.owner_phone ?? null : null}
+              phone={callPhone}
               email={contactsVerifiedForDisplay && !emailFeedback.hidden ? row.owner_email ?? null : null}
             />
           </TabsContent>
@@ -357,12 +363,13 @@ export default function OwnerDetail() {
                 <p className="font-medium">{ownerNameText(row.owner_name) || "Not yet identified"}</p>
                 {hasContact ? (
                   <OwnerContactSuccess row={row} dnc={dnc} />
-                ) : externalId || row.rentcast_id ? (
+                ) : externalId || row.rentcast_id ? (<>
+                  <ListingContactLine row={row} leadId={leadId ?? undefined} />
                   <Button size="sm" className="min-h-11 w-full" onClick={onGetContact} disabled={enriching}>
                     {enriching && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
                     Find contact info
                   </Button>
-                ) : (
+                </>) : (
                   <p className="text-xs text-muted-foreground">No contact info saved for this owner.</p>
                 )}
                 <FreeLookupCounter />
@@ -432,13 +439,13 @@ export default function OwnerDetail() {
       <div className="fixed inset-x-0 z-40 grid grid-cols-3 gap-2 border-t border-border bg-background/95 px-3 py-2 backdrop-blur-xl md:hidden bottom-[calc(60px+env(safe-area-inset-bottom))]">
         {dnc ? (
           <Button size="lg" className="h-12 col-span-2" variant="outline" disabled>Do not contact</Button>
-        ) : contactsVerifiedForDisplay && !phoneFeedback.hidden && row.owner_phone ? (
-          <PhoneOutreachAction phone={row.owner_phone} action="call" size="lg" className="h-12"><Phone className="h-5 w-5" />Call</PhoneOutreachAction>
+        ) : callPhone ? (
+          <PhoneOutreachAction phone={callPhone} action="call" size="lg" className="h-12"><Phone className="h-5 w-5" />Call</PhoneOutreachAction>
         ) : (
           <Button size="lg" className="h-12" disabled><Phone className="h-5 w-5" />Call</Button>
         )}
-        {dnc ? null : contactsVerifiedForDisplay && !phoneFeedback.hidden && row.owner_phone ? (
-          <PhoneOutreachAction phone={row.owner_phone} action="text" size="lg" variant="outline" className="h-12"><Send className="h-5 w-5" />Text</PhoneOutreachAction>
+        {dnc ? null : callPhone ? (
+          <PhoneOutreachAction phone={callPhone} action="text" size="lg" variant="outline" className="h-12"><Send className="h-5 w-5" />Text</PhoneOutreachAction>
         ) : (
           <Button size="lg" variant="outline" className="h-12" disabled><Send className="h-5 w-5" />Text</Button>
         )}

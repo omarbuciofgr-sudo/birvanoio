@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { hasContactScore, isNoLongerListed, listingLikelyManaged, listingMatchScore, listingResultCategory, listingResultScore, ownerEmails, ownerMatchLabel, ownerPhones, ownerScore } from './ownerAccuracy';
+import { hasContactScore, isNoLongerListed, listingLikelyManaged, listingMatchScore, listingResultCategory, listingResultScore, ownerEmails, ownerListingPhone, ownerMatchLabel, ownerPhones, ownerScore } from './ownerAccuracy';
 
 test('owner display keeps phone metadata and removes invalid emails', () => {
   const phones = ownerPhones({ owner_phone: '3125550000', all_phones: [{ number: '3125550000', type: 'Mobile', score: 88, reachable: true }] });
@@ -129,4 +129,12 @@ test('a listing that names an agent or management company is Likely managed and 
   expect(listingMatchScore({ ...owner, listing_match_before_lookup: 85 })).toBe(85);
   const agent = { ...base, listing_contact_name: 'Judy Gardner', listing_contact_role: 'agent' as const, listing_contact_checked_at: checked };
   expect(listingLikelyManaged(agent, listingMatchScore(agent))).toBe(true);
+});
+
+test('only an owner-listed phone is offered as the owner phone, never an agent or manager number', () => {
+  const checked = '2026-12-22T00:00:00Z';
+  expect(ownerListingPhone({ listing_contact_phone: '(702) 430-2744', listing_contact_role: 'owner', listing_contact_checked_at: checked })).toBe('(702) 430-2744');
+  expect(ownerListingPhone({ listing_contact_phone: '(702) 996-8582', listing_contact_role: 'agent', listing_contact_checked_at: checked })).toBeNull();
+  expect(ownerListingPhone({ listing_contact_phone: '(719) 417-8353', listing_contact_role: 'management', listing_contact_checked_at: checked })).toBeNull();
+  expect(ownerListingPhone({ listing_contact_phone: '(702) 430-2744', listing_contact_role: 'owner' })).toBeNull();
 });

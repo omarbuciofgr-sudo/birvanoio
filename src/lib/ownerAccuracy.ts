@@ -57,6 +57,12 @@ export function listingContactIsManaged(row: Pick<ListingMatchRow, 'listing_cont
   return !!name && (isCorporateLandlordDisplayName(name, true) || isQuasiPublicEntityDisplayName(name));
 }
 
+/** The owner's own number from the listing; an agent's or manager's number is never offered as the owner's. */
+export function ownerListingPhone(row: { listing_contact_phone?: string | null; listing_contact_role?: string | null; listing_contact_checked_at?: string | null }): string | null {
+  if (!row.listing_contact_checked_at || row.listing_contact_role === 'agent' || row.listing_contact_role === 'management') return null;
+  return row.listing_contact_phone?.trim() || null;
+}
+
 export function listingContactRoleLabel(role?: string | null): string | null {
   return role === 'owner' ? 'Property owner' : role === 'agent' ? 'Agent' : role === 'management' ? 'Management company' : null;
 }
