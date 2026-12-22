@@ -52,7 +52,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
       { label: "Other lead types", competitor: "Expired listings, GeoLeads and pre-foreclosures." },
       { label: "How you get leads", competitor: "FSBO leads are delivered daily." },
       { label: "Calling tools", competitor: "Single-line power dialer in Connect. Multi-line power dialer (3 lines) in Pro." },
-      { label: "Scripts", competitor: "Not listed on its pricing page." },
       { label: "Contact data", competitor: "Landline and mobile numbers, cross-checked against the Do Not Call list (FSBO product page)." },
     ],
     competitorFit: [
@@ -63,7 +62,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
     brivanoFit: [
       "You only work FSBO and FRBO owners and want both in one plan.",
       "You want to start on a free plan and pay only when an owner's contact is found.",
-      "You want call scripts for your role next to each lead.",
     ],
     faqs: [
       {
@@ -83,7 +81,7 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
     title: "Vulcan7 Alternative for FSBO and FRBO Leads | Brivano",
     description: "Compare Brivano and Vulcan7 for FSBO and FRBO leads: what each plan includes, calling tools and when each one fits.",
     h1Suffix: "FSBO and FRBO leads compared",
-    intro: "Vulcan7 is an all-in-one prospecting system built around expired listings, with a multi-line dialer, CRM and training in every plan. Brivano is narrower: homes and rentals listed by the owner, searched by city, with the owner's contact info and call scripts.",
+    intro: "Vulcan7 is an all-in-one prospecting system built around expired listings, with a multi-line dialer, CRM and training in every plan. Brivano is narrower: homes and rentals listed by the owner, searched by city, with the owner's contact info.",
     sources: [
       { label: "Vulcan7 packages", url: "https://www.vulcan7.com/packages" },
     ],
@@ -95,7 +93,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
       { label: "Other lead types", competitor: "Expired leads on every plan. Neighborhood Search on Executive and Ultimate. Pre-foreclosure as an add-on or on request." },
       { label: "How you get leads", competitor: "Leads delivered daily." },
       { label: "Calling tools", competitor: "Multi-line dialer (up to 4 lines) and CRM on every plan." },
-      { label: "Scripts", competitor: "Training through Vulcan7 Academy and weekly live sessions." },
       { label: "Contact data", competitor: "See Vulcan7's site." },
     ],
     competitorFit: [
@@ -126,7 +123,7 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
     title: "Landvoice Alternative for FSBO and FRBO Leads | Brivano",
     description: "Compare Brivano and Landvoice for FSBO leads: prices from each company's site, lead types and when each one fits.",
     h1Suffix: "FSBO and FRBO leads compared",
-    intro: "Landvoice bundles FSBO data with expired listings, neighborhood search, pre-foreclosures and call capture in four monthly plans. Brivano covers homes and rentals listed by the owner, searched by city, with the owner's contact info and call scripts.",
+    intro: "Landvoice bundles FSBO data with expired listings, neighborhood search, pre-foreclosures and call capture in four monthly plans. Brivano covers homes and rentals listed by the owner, searched by city, with the owner's contact info.",
     sources: [
       { label: "Landvoice pricing", url: "https://www.landvoice.com/pricing" },
     ],
@@ -138,7 +135,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
       { label: "Other lead types", competitor: "Expired listings, Neighborhood Search (3,000 monthly search results), pre-foreclosure data for 2 counties, and Call Capture." },
       { label: "How you get leads", competitor: "FSBO listings collected daily." },
       { label: "Calling tools", competitor: "Not listed on its pricing page." },
-      { label: "Scripts", competitor: "Not listed on its pricing page." },
       { label: "Contact data", competitor: "Numbers on the National Do Not Call Registry are indicated. No long-term contracts." },
     ],
     competitorFit: [
@@ -182,7 +178,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
       { label: "How you get leads", competitor: "You build and save lists. Monthly saves and exports: 25,000 on Essentials, 50,000 on Pro, 100,000 on Elite." },
       { label: "Skip tracing", competitor: "On Essentials, 12 cents per contact or free with the $30/month PropStream Connect add-on. Free through PropStream Connect on Pro and Elite.", brivano: "Owner contact lookup on each listing, charged in credits only when a contact is found." },
       { label: "Calling tools", competitor: "See PropStream's site." },
-      { label: "Scripts", competitor: "Not listed on its pricing page." },
     ],
     competitorFit: [
       "You need property data and lead lists across a whole market, including off-market properties.",
@@ -192,7 +187,6 @@ export const competitorComparisons: Record<CompetitorSlug, CompetitorComparison>
     brivanoFit: [
       "You want owners who are listing a home or rental themselves right now.",
       "You want a free plan and a lower monthly price for a narrower job.",
-      "You want call scripts for your role next to each lead.",
     ],
     faqs: [
       {

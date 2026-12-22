@@ -5,7 +5,6 @@ import { BrivanoLogo } from "@/components/BrivanoLogo";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePricingSettings } from "@/hooks/usePricingSettings";
-import { callScripts, fillTokens } from "@/data/playbookContent";
 
 type Audience = "property-managers" | "investors" | "frbo-leads";
 
@@ -26,113 +25,78 @@ const relatedLinks = [
 const audiences = {
   "property-managers": {
     title: "Property Management Leads: Find FRBO Landlords | Brivano",
-    description: "Find for-rent-by-owner listings in any US city, get the landlord's contact info when available, and call with a property management script. Start free.",
+    description: "Find for-rent-by-owner listings in any US city and get the landlord's contact info when available. Start free.",
     eyebrow: "For property managers",
     headline: "Property management leads \nin your city",
-    subhead: "Find landlords renting out their own property, get their contact info when available, and reach out with a script written for property management companies, all in one place.",
+    subhead: "Find landlords renting out their own property, get their contact info when available, and reach out, all in one place.",
     stepsHeading: "How to get property management leads with Brivano",
     steps: [
       { icon: Search, title: "Search your city", text: "Enter any US city and choose renting to see rentals listed by their owners, with rent, days listed and a link to the original listing." },
       { icon: Contact, title: "Get the owner's contact info", text: "Open a listing to look up the owner's name, phone and email when available. Save the ones you want to My Leads." },
-      { icon: Send, title: "Call with the property manager script", text: "Open the FRBO property management script right on the lead, log the outcome, and set a follow-up so no landlord slips through." },
+      { icon: Send, title: "Track your outreach", text: "Log the outcome and set a follow-up so no landlord slips through." },
     ],
     contactHeading: "What contact info you get",
-    scriptHeading: "Sample property management script",
-    scriptIntro: "A few lines from the FRBO property management script included in the Brivano Playbook.",
-    scripts: [{ id: "frbo-pm", label: "", objection: "I like being in control.", openerOnly: false }],
-    sample: { ownerName: "Dana", street: "Elm Street", yourName: "Alex", area: "Naperville", company: "ABC Property Management", phone: "" },
     faqHeading: "Property management lead questions",
     faqs: [
       { q: "What is an FRBO lead?", a: "An FRBO (for rent by owner) lead is a landlord advertising a rental without a property manager. Some own several rentals, live far from the property or are tired of tenant calls, which is why they can be good management prospects." },
       { q: "Where do the rental listings come from?", a: "Brivano searches public rental-listing sources for the city you choose and links you to the original listing so you can check the details yourself. Coverage varies by market." },
       { q: "How do I know a rental is listed by the owner and not already managed?", a: "Best matches ranks listings scored as likely listed by the owner, with the reasons when available. A score is a shortlist to review, not proof of ownership, so check the listing before you call." },
-      { q: "Is there a script for property managers?", a: "Yes. The Playbook includes an FRBO call script for property management companies with an opener, discovery questions and objection handling, plus voicemail and text templates. AI can also write a first message for any lead, which you review before sending." },
     ],
     closingHeading: "Find your next management client today",
     closingLine: "Search your city free and see which landlords are renting on their own.",
   },
   investors: {
     title: "FSBO & FRBO Leads for Real Estate Investors | Brivano",
-    description: "Search any US city for homes and rentals listed by the owner, look up owner contact info when available, and call with investor scripts. Start free.",
+    description: "Search any US city for homes and rentals listed by the owner and look up owner contact info when available. Start free.",
     eyebrow: "For real estate investors",
-    headline: "FSBO and FRBO leads for investors, with the scripts to call them",
-    subhead: "Find owners selling or renting on their own, get their contact info when available, and talk to the decision-maker directly with scripts written for investors.",
+    headline: "FSBO and FRBO leads for investors",
+    subhead: "Find owners selling or renting on their own, get their contact info when available, and talk to the decision-maker directly.",
     stepsHeading: "How investors find owner leads with Brivano",
     steps: [
       { icon: Search, title: "Search your market", text: "Enter any US city and choose selling, renting or both to see properties listed by their owners, with price, days listed and a link to the original listing." },
       { icon: Contact, title: "Get the owner's contact info", text: "Open a listing to look up the owner's name, phone and email when available. Save the ones you want to My Leads." },
-      { icon: Send, title: "Call with an investor script", text: "Open the investor script right on the lead, log the outcome, and set a follow-up so no owner slips through." },
+      { icon: Send, title: "Track your outreach", text: "Log the outcome and set a follow-up so no owner slips through." },
     ],
     contactHeading: "Owner skip tracing on each listing",
-    scriptHeading: "Sample investor scripts",
-    scriptIntro: "A few lines from the investor call scripts included in the Brivano Playbook.",
-    scripts: [
-      { id: "fsbo-investor", label: "FSBO: making a direct offer", objection: "You'll lowball me.", openerOnly: false },
-      { id: "frbo-investor", label: "FRBO: buying the rental", objection: "", openerOnly: true },
-    ],
-    sample: { ownerName: "Maria", street: "Oak Street", yourName: "Alex", area: "Naperville", company: "", phone: "" },
     faqHeading: "Investor lead questions",
     faqs: [
       { q: "How do investors use FSBO and FRBO listings?", a: "Both put you in touch with the owner instead of an agent. A FSBO seller may consider a direct offer, and a landlord between tenants may consider selling the rental." },
       { q: "Are these off-market properties?", a: "No. These are properties the owner has publicly listed for sale or for rent. The advantage is reaching the owner directly, not finding unlisted homes." },
       { q: "Where do the listings come from?", a: "Brivano searches public property-listing sources for the city you choose and links you to the original listing so you can check the details yourself. Coverage varies by market." },
-      { q: "Do you include scripts for investors?", a: "Yes. The Playbook includes an FSBO direct-offer script and an FRBO script for buying the rental, each with an opener, discovery questions and objection handling, plus voicemail and text templates." },
     ],
     closingHeading: "Find your next deal today",
     closingLine: "Search your market free and see who is selling or renting on their own.",
   },
   "frbo-leads": {
     title: "FRBO Leads: Find For-Rent-By-Owner Landlords | Brivano",
-    description: "Find FRBO leads in any US city, get the landlord's contact info when available, and call with ready-made FRBO scripts. Start free with Brivano.",
+    description: "Find FRBO leads in any US city and get the landlord's contact info when available. Start free with Brivano.",
     eyebrow: "FRBO leads",
-    headline: "FRBO leads in your city, with the scripts to call them",
-    subhead: "Find landlords renting out their own property, get their contact info when available, and reach out with FRBO scripts for listing, leasing or management, all in one place.",
+    headline: "FRBO leads in your city",
+    subhead: "Find landlords renting out their own property, get their contact info when available, and reach out, all in one place.",
     stepsHeading: "How to get FRBO leads with Brivano",
     steps: [
       { icon: Search, title: "Search your city", text: "Enter any US city and choose renting to see rentals listed by their owners, with rent, days listed and a link to the original listing." },
       { icon: Contact, title: "Get the owner's contact info", text: "Open a listing to look up the owner's name, phone and email when available. Save the ones you want to My Leads." },
-      { icon: Send, title: "Call with an FRBO script", text: "Open the FRBO script for your role right on the lead, log the outcome, and set a follow-up so no landlord slips through." },
+      { icon: Send, title: "Track your outreach", text: "Log the outcome and set a follow-up so no landlord slips through." },
     ],
     contactHeading: "What contact info you get",
-    scriptHeading: "Sample FRBO scripts",
-    scriptIntro: "A few lines from the FRBO call scripts included in the Brivano Playbook.",
-    scripts: [
-      { id: "frbo-agent", label: "For agents: listing the rental for sale", objection: "Maybe later.", openerOnly: false },
-      { id: "frbo-leasing", label: "For leasing agents: tenant placement", objection: "", openerOnly: true },
-    ],
-    sample: { ownerName: "Maria", street: "Oak Street", yourName: "Alex", area: "Naperville", company: "", phone: "" },
     faqHeading: "FRBO lead questions",
     faqsBeforeContact: 4,
     faqs: [
       { q: "What is an FRBO lead?", a: "An FRBO (for rent by owner) lead is a landlord advertising a rental without an agent or property manager. You can reach them directly, and some are open to help with leasing, management or selling." },
-      { q: "Who uses FRBO leads?", a: "Listing agents call landlords who may sell, leasing agents offer tenant placement, property managers offer management, and investors ask about buying the rental. The Playbook has a script for each." },
+      { q: "Who uses FRBO leads?", a: "Listing agents call landlords who may sell, leasing agents offer tenant placement, property managers offer management, and investors ask about buying the rental." },
       { q: "Where do the rental listings come from?", a: "Brivano searches public rental-listing sources for the city you choose and links you to the original listing so you can check the details yourself. Coverage varies by market." },
       { q: "How do I know a rental is listed by the owner?", a: "Best matches ranks listings scored as likely listed by the owner, with the reasons when available. A score is a shortlist to review, not proof of ownership, so check the listing before you call." },
-      { q: "Do you include FRBO scripts?", a: "Yes. The Playbook includes FRBO call scripts for agents, leasing agents, property managers and investors, each with an opener, discovery questions and objection handling, plus voicemail and text templates." },
     ],
     closingHeading: "Find your next landlord lead today",
     closingLine: "Search your city free and see which landlords are renting on their own.",
   },
 };
 
-function ScriptLines({ text }: { text: string }) {
-  return (
-    <div className="space-y-2">
-      {text.split(/\n+/).filter(Boolean).map((line, i) =>
-        /^\[.*\]$/.test(line.trim()) ? (
-          <p key={i} className="text-sm italic text-muted-foreground">{line}</p>
-        ) : (
-          <p key={i} className="text-foreground">{line}</p>
-        ),
-      )}
-    </div>
-  );
-}
-
 export default function OwnerAudiencePage({ audience }: { audience: Audience }) {
   const { actionCosts } = usePricingSettings();
   const content = audiences[audience];
-  const { title, description, sample } = content;
+  const { title, description } = content;
   const path = paths[audience];
   const faqsBeforeContact = "faqsBeforeContact" in content ? content.faqsBeforeContact : 3;
   const faqs = [
@@ -190,41 +154,6 @@ export default function OwnerAudiencePage({ audience }: { audience: Audience }) 
           <p className="mt-4 text-sm text-muted-foreground">
             One owner contact lookup uses <strong className="text-foreground">{actionCosts.owner_contact} credits</strong>. A city search uses {actionCosts.city_search} credit. Every plan includes monthly credits, and your first city search is free.
           </p>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
-        <h2 className="mb-2 font-display text-3xl font-bold text-foreground">{content.scriptHeading}</h2>
-        <p className="mb-6 text-muted-foreground">{content.scriptIntro}</p>
-        <div className="space-y-6 rounded-xl border border-border bg-card p-6">
-          {content.scripts.map((block) => {
-            const script = callScripts.find((s) => s.id === block.id);
-            if (!script) return null;
-            const objection = script.objections?.find((o) => o.theySay === block.objection);
-            return (
-              <div key={block.id} className="space-y-6">
-                {block.label && <h3 className="font-semibold text-foreground">{block.label}</h3>}
-                <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-widest text-primary">Opener</p>
-                  <ScriptLines text={fillTokens(script.opener, sample)} />
-                </div>
-                {!block.openerOnly && (
-                  <div>
-                    <p className="mb-2 text-xs font-medium uppercase tracking-widest text-primary">Questions to ask</p>
-                    <ul className="list-disc space-y-1 pl-5 text-foreground">
-                      {script.discovery.slice(0, 3).map((q) => <li key={q}>{fillTokens(q, sample)}</li>)}
-                    </ul>
-                  </div>
-                )}
-                {!block.openerOnly && objection && (
-                  <div>
-                    <p className="mb-2 text-xs font-medium uppercase tracking-widest text-primary">When they say "{objection.theySay}"</p>
-                    <p className="text-foreground">{fillTokens(objection.youSay, sample)}</p>
-                  </div>
-                )}
-              </div>
-            );
-          })}
         </div>
       </section>
 

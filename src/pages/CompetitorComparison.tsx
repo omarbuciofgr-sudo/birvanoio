@@ -36,7 +36,6 @@ export default function CompetitorComparison({ competitor }: { competitor: Compe
     "Other lead types": "None. No expired listings, pre-foreclosures or neighborhood search.",
     "How you get leads": "You search a city when you want and look up an owner's contact info one listing at a time. A lookup uses credits only when a contact is found.",
     "Calling tools": "Calls, texts and email from the lead record. No multi-line power dialer.",
-    Scripts: "FSBO and FRBO call scripts by role (agent, leasing agent, property manager, investor) in the Playbook.",
     "Contact data": "Owner phone and email when available. Not every owner has contact info on file.",
   };
 

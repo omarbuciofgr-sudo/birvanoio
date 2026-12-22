@@ -31,7 +31,7 @@ const Index = React.forwardRef<HTMLDivElement>(function Index(_props, ref) {
     <div ref={ref} className="min-h-screen bg-background">
       <Seo
         title="FSBO and FRBO Leads with Owner Contact Info | Brivano"
-        description={`Search any US city for FSBO and FRBO listings and look up the owner's phone and email when available. See ${freeLookups} owners free, no credit card.`}
+        description={`Search any US city for FSBO and FRBO leads and look up the owner's phone and email when available. See ${freeLookups} owners free, no credit card.`}
         path="/"
       />
       <Navbar />

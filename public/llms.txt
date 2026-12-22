@@ -4,7 +4,7 @@
 
 Brivano serves real estate agents, investors, leasing agents and property managers prospecting for-sale-by-owner (FSBO) and for-rent-by-owner (FRBO) properties. Search by city, review listing links and match scores, use Find contact info for available phone numbers or emails, save owners to My Leads, and track call outcomes, appointments and follow-ups.
 
-The Playbook includes role-specific FSBO/FRBO scripts. AI-written first messages, talking points and follow-up suggestions are editable drafts, never automatically sent. AI Voice Agent is Beta and requires recorded lead consent. A match score does not verify ownership or contact accuracy. Listings and contacts may be incomplete, cached or outdated. Brivano flags known National Do Not Call Registry numbers and known TCPA litigators; flags do not replace the user's own compliance checks.
+AI-written first messages, talking points and follow-up suggestions are editable drafts, never automatically sent. AI Voice Agent is Beta and requires recorded lead consent. A match score does not verify ownership or contact accuracy. Listings and contacts may be incomplete, cached or outdated. Brivano flags known National Do Not Call Registry numbers and known TCPA litigators; flags do not replace the user's own compliance checks.
 
 Plans, monthly credits and action costs are shown on the pricing page. Paid owner-contact lookups consume credits only when a phone number or email is found; misses consume neither credits nor free lookups. AI writing is credit-free with monthly per-seat limits. Contact availability and business outcomes are not guaranteed.
 
@@ -12,16 +12,16 @@ Plans, monthly credits and action costs are shown on the pricing page. Paid owne
 
 - [Home](/): Overview of Brivano, features, pricing, and how it works.
 - [Pricing](/pricing): Free, Starter, Growth and Scale plans, monthly search allowances and action credit costs.
-- [FSBO leads and scripts for agents](/who-we-help/agents): City search, contact lookups, sample FSBO scripts and FAQs.
-- [Property management leads](/who-we-help/property-managers): FRBO landlord search by city, owner contact lookups and a property management call script.
-- [FSBO and FRBO leads for investors](/who-we-help/investors): Owner-listed sale and rental search by city, owner contact lookups and investor call scripts.
-- [FRBO leads](/frbo-leads): For-rent-by-owner landlord search by city, owner contact lookups and FRBO call scripts for agents and leasing agents.
+- [FSBO leads for agents](/who-we-help/agents): City search, contact lookups and FAQs.
+- [Property management leads](/who-we-help/property-managers): FRBO landlord search by city, owner contact lookups.
+- [FSBO and FRBO leads for investors](/who-we-help/investors): Owner-listed sale and rental search by city, owner contact lookups.
+- [FRBO leads](/frbo-leads): For-rent-by-owner landlord search by city, owner contact lookups.
 - [Compare Brivano](/compare): Sourced comparisons with REDX, Vulcan7, Landvoice and PropStream, checked December 21, 2026.
 - [Brivano vs REDX](/compare/redx): Sourced prices, FSBO and FRBO lead types, calling tools and when each product fits.
 - [Brivano vs Vulcan7](/compare/vulcan7): Plan inclusions, calling tools and when each product fits, with source and checked date.
 - [Brivano vs Landvoice](/compare/landvoice): Sourced prices, FSBO and FRBO coverage, lead types and when each product fits.
 - [Brivano vs PropStream](/compare/propstream): Sourced plans and prices, product purposes, skip tracing and when each product fits.
-- [Features](/features): Search, skip tracing, scripts, call tracking, follow-ups and AI drafts.
+- [Features](/features): Search, skip tracing, call tracking, follow-ups and AI drafts.
 - [About](/about): Brivano's real estate prospecting focus and contact information.
 - [Who uses Brivano](/customers): Role-specific workflows; not a claim of customer outcomes.
 - [Start free](/auth?mode=signup): Create an account without a credit card.

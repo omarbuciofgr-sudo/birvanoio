@@ -28,12 +28,12 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-border text-xs font-medium text-muted-foreground mb-10 animate-fade-in">
             <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-            Built for real estate professionals
+            FSBO &amp; FRBO LEADS FOR REAL ESTATE PROFESSIONALS
           </div>
 
           {/* Headline — no fade-in to keep LCP fast */}
           <h1 className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-foreground">
-            See {freeLookups} FSBO or FRBO owners in your city, free.
+            Find homeowners selling or renting on their own
           </h1>
 
           {/* Subheadline */}
@@ -41,7 +41,7 @@ const Hero = React.forwardRef<HTMLElement>(function Hero(_props, ref) {
             className="text-lg text-muted-foreground max-w-xl mx-auto mb-12 animate-fade-in leading-relaxed"
             style={{ animationDelay: "0.2s" }}
           >
-            Search any US city for homes and rentals listed by the owner, then look up the owner&apos;s phone and email when available. Your first {freeLookups} owner lookups are free, and a lookup that finds nothing doesn&apos;t count.
+            Brivano finds homes listed by the owner in your city and gets you their phone and email, all in one place.
           </p>
 
           {/* CTA Buttons */}

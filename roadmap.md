@@ -1,5 +1,10 @@
 # Roadmap
 
+## Public hero and script promotion cleanup (December 22)
+- [x] Update homepage hero text and retain FSBO and FRBO leads in metadata.
+- [x] Remove public script promotions, sample sections, FAQ entries, and comparison rows; signed-in features and pricing unchanged.
+- [x] Check all 17 public pages and metadata, unchanged $49 Starter display, 164 tests and build; inventory signed-in script offerings and plan dependencies.
+
 ## Zillow listing role correction (December 22)
 - [x] Remove profile-link agent inference, retain explicit role evidence, and explain chips.
 - [x] Repair 41 cached contacts and 40 saved rows without fetches/credits; Spartan listing score restores 55 → 85, combined 56.
