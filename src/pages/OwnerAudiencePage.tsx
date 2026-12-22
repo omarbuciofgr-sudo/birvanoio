@@ -28,7 +28,7 @@ const audiences = {
     title: "Property Management Leads: Find FRBO Landlords | Brivano",
     description: "Find for-rent-by-owner listings in any US city, get the landlord's contact info when available, and call with a property management script. Start free.",
     eyebrow: "For property managers",
-    headline: "Property management leads in your city, with the script to call them",
+    headline: "Property management leads \nin your city",
     subhead: "Find landlords renting out their own property, get their contact info when available, and reach out with a script written for property management companies, all in one place.",
     stepsHeading: "How to get property management leads with Brivano",
     steps: [
