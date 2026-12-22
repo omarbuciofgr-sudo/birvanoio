@@ -56,7 +56,7 @@ export default function AgentsFsboPage() {
 
       <section className="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6 lg:px-8">
         <p className="mb-3 text-xs font-medium uppercase tracking-widest text-primary">For real estate agents</p>
-        <h1 className="font-display text-4xl font-bold text-foreground sm:text-5xl">FSBO leads in your city, with the scripts to call them</h1>
+        <h1 className="font-display text-4xl font-bold text-foreground sm:text-5xl">FSBO and FRBO <br />leads in your city</h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">
           Find homeowners selling on their own, get their contact info, and reach out with FSBO scripts that sound like a real person, all in one place.
         </p>
