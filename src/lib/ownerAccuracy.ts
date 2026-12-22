@@ -1,5 +1,10 @@
 import type { RentCastListing } from '@/lib/api/rentcastApi';
 import type { OwnerEmailDetail, OwnerPhoneDetail } from '@/lib/ownerContactTypes';
+import {
+  hotpadsListingUrlLooksBuildingHub, isCorporateLandlordDisplayName, isQuasiPublicEntityDisplayName,
+  rentalListingEmailIsPlatformPlaceholder, truliaDescriptionImpliesAgentOrMls,
+  zillowFrboAddressImpliesManagedUnitToken, zillowFrboDescriptionImpliesManaged, zillowFrboPriceImpliesManaged,
+} from './realEstateOwnerFilter';
 
 export type OwnerMatchStatus = 'matched' | 'partial' | 'unverified' | 'entity';
 export type OwnerConfidenceCheck = { label: string; points: number; passed: boolean };
@@ -14,6 +19,86 @@ export function ownerMatchLabel(status?: string | null): string {
 export function ownerScore(row: { skip_trace_confidence?: number | null }): number {
   const score = Number(row.skip_trace_confidence ?? 0);
   return Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+}
+
+export type ListingMatchRow = RentCastListing & {
+  description?: string | null;
+  listing_contact_phone?: string | null;
+  scraped_listing_contact_phone?: string | null;
+  scraped_owner_email?: string | null;
+  /** Preserve original evidence during an in-place contact enrichment. */
+  listing_match_before_lookup?: number;
+};
+
+function listingContact(row: ListingMatchRow) {
+  const unchecked = row.skip_trace_confidence == null && !row.enriched_at && row.contact_accuracy_version !== 2;
+  const name = row.scraped_listing_contact_name ?? row.listing_contact_name ?? (unchecked ? row.owner_name : null);
+  const phone = row.scraped_listing_contact_phone ?? row.listing_contact_phone ?? (unchecked ? row.owner_phone : null);
+  return {
+    name: typeof name === 'string' ? name.trim().toLowerCase().replace(/\s+/g, ' ') : '',
+    phone: typeof phone === 'string' ? phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') : '',
+    email: row.scraped_owner_email ?? (unchecked ? row.owner_email : null),
+  };
+}
+
+function listingReasons(raw: ListingMatchRow['reason_codes']): string[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch { /* Older rows also use comma-separated codes. */ }
+  return raw.split(',').map(code => code.trim());
+}
+
+/** Listing evidence only; flat provider confidence_score is deliberately ignored. */
+export function listingMatchScore(row: ListingMatchRow, searchRows: readonly ListingMatchRow[] = [row]): number {
+  if (Number.isFinite(row.listing_match_before_lookup)) return Math.max(0, Math.min(100, Math.round(row.listing_match_before_lookup!)));
+  const reasons = listingReasons(row.reason_codes);
+  let score = reasons.includes('ZILLOW_BY_OWNER') || reasons.includes('ZILLOW_OWNER_POSTED') ? 70 : 50;
+  const type = (row.property_type ?? '').toLowerCase().replace(/([a-z])[-_]([a-z])/g, '$1 $2').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^(single family|townhouse|townhome|condo|condominium)$/.test(type) || /^multi ?family(?:\s*\(2\s*[–-]\s*4 units\))?$/.test(type)) score += 10;
+  if (type === 'apartment' && /\b(?:apt|unit|ste)\b|#/i.test(row.address ?? row.address_line1 ?? '')) score -= 20;
+  const contact = listingContact(row);
+  const description = row.description ?? row.listing_text_signals?.snippet;
+  const managed = Boolean(row.listing_agent_name?.trim()) ||
+    isCorporateLandlordDisplayName(contact.name, true) || isQuasiPublicEntityDisplayName(contact.name) ||
+    rentalListingEmailIsPlatformPlaceholder(contact.email) || zillowFrboDescriptionImpliesManaged(description) ||
+    truliaDescriptionImpliesAgentOrMls(description) || zillowFrboPriceImpliesManaged(row.price == null ? null : String(row.price)) ||
+    zillowFrboAddressImpliesManagedUnitToken(row.address) || hotpadsListingUrlLooksBuildingHub(row.listing_url ?? row.source_url);
+  if (managed) score -= 30;
+  // Count listings, not duplicate occurrences of one listing or blank fields.
+  const seen = new Set<string>();
+  let names = 0, phones = 0;
+  for (const candidate of searchRows) {
+    const id = candidate.rentcast_id || candidate.zpid || candidate.address;
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    const other = listingContact(candidate);
+    if (contact.name && other.name === contact.name) names++;
+    if (contact.phone && other.phone === contact.phone) phones++;
+  }
+  if (names >= 3 || phones >= 3) score -= 25;
+  if (row.days_on_market != null && Number.isFinite(Number(row.days_on_market)) && Number(row.days_on_market) >= 0 && Number(row.days_on_market) <= 7) score += 5;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+export function hasContactScore(row: ListingMatchRow): boolean {
+  return row.skip_trace_confidence != null && Number.isFinite(Number(row.skip_trace_confidence));
+}
+
+export function listingResultScore(row: ListingMatchRow, searchRows: readonly ListingMatchRow[] = [row]): number {
+  const listing = listingMatchScore(row, searchRows);
+  if (!hasContactScore(row)) return listing;
+  const contact = Math.max(0, Math.min(100, Number(row.skip_trace_confidence)));
+  let score = Math.round(0.5 * listing + 0.5 * contact);
+  if (row.owner_match_status === 'matched') score = Math.max(80, score);
+  if (row.owner_match_status === 'entity' || row.owner_match_status === 'unverified') score = Math.min(60, score);
+  return score;
+}
+
+export function listingResultCategory(row: ListingMatchRow, searchRows: readonly ListingMatchRow[] = [row]): 'sale-strong' | 'sale-possible' | 'rental-strong' | 'rental-possible' {
+  return `${row.listing_kind === 'sale' ? 'sale' : 'rental'}-${listingResultScore(row, searchRows) >= 70 ? 'strong' : 'possible'}`;
 }
 
 export function ownerConfidenceBand(score: number): 'High' | 'Medium' | 'Low' {

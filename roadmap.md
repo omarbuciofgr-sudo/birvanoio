@@ -1,5 +1,9 @@
 # Roadmap
 
+## Find Owners listing scores (December 22)
+- [x] Compute shared pre-lookup and combined match scores; keep all weak matches visible in Possible.
+- [x] Test scoring rules, saved Las Vegas rentals (11 strong / 9 possible) and Arlington sales (5 strong / 1 possible), plus simulated contact outcomes and phone cards; 129 tests and build pass. Browser used a temporary test account with exact saved rows as local responses, no paid calls.
+
 ## Funnel events (December 21)
 - [x] Signup, first city search, first owner lookup and purchase events sent once per user to HeyCatch and the dataLayer; helper tests pass.
 - [ ] Confirm each event live with a real signed-in account (needs a test signup and a test checkout).

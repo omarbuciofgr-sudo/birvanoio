@@ -3,7 +3,7 @@ import { ownerNameText } from "@/lib/ownerName";
 import { HideDncSwitch, OwnerPhone, PhoneExportDialog } from '@/components/compliance/OwnerPhone';
 import { OwnerConfidenceBadge } from '@/components/owners/OwnerConfidenceBadge';
 import { OwnerEmail } from '@/components/owners/OwnerEmail';
-import { isNoLongerListed, ownerLeadId, ownerScore } from '@/lib/ownerAccuracy';
+import { hasContactScore, isNoLongerListed, listingMatchScore, listingResultCategory, listingResultScore, ownerConfidenceBand, ownerLeadId } from '@/lib/ownerAccuracy';
 import { buildOwnerAccuracyCsv, downloadOwnerCsv } from '@/lib/ownerExport';
 import { listingNeedsFreshnessCheck, refreshStaleListings } from '@/lib/listingFreshness';
 import { collectPhones } from '@/lib/phoneCompliance';
@@ -70,7 +70,6 @@ import {
 } from "@/lib/api/rentcastApi";
 import { scraperBackendApi } from "@/lib/api/scraperBackend";
 import { supabase } from "@/integrations/supabase/client";
-import { pinTableView } from "@/lib/byOwnerVisibility";
 import {
   buildLeadFromRentCast,
   hasContactInfo,
@@ -104,25 +103,22 @@ function reportAdminError(context: string, error: unknown) {
   console.error(`[Find Owners] ${context}`, error);
 }
 
-function keepTableView(row: RentCastListing, update: Partial<RentCastListing>): RentCastListing {
-  return pinTableView(row, update, resultCategory, passesBestView);
+function keepTableView(row: RentCastListing, update: Partial<RentCastListing>, searchRows: RentCastListing[]): RentCastListing {
+  // Keep original listing evidence, not the old tab: combined scores now determine tabs.
+  return { ...row, ...update, listing_match_before_lookup: listingMatchScore(row, searchRows) } as RentCastListing;
 }
 
 function passesBestView(row: RentCastListing): boolean {
-  const pinned = row as RentCastListing & { table_visible_in_best?: boolean };
-  if (pinned.table_visible_in_best !== undefined) return pinned.table_visible_in_best;
-  return !(row.contact_accuracy_version === 2 && rowScore(row) < 40);
+  // Weak matches belong in Possible; never drop them after contact enrichment.
+  return true;
 }
 
-function tableCategory(row: RentCastListing): FilterTab {
-  return (row as RentCastListing & { table_category?: FilterTab }).table_category ?? resultCategory(row);
+function tableCategory(row: RentCastListing, searchRows: RentCastListing[]): FilterTab {
+  return resultCategory(row, searchRows);
 }
 
-function resultCategory(row: RentCastListing): FilterTab {
-  const sale = row.listing_kind === "sale";
-  const text = `${row.classification || ""} ${row.qualification || ""}`.toLowerCase();
-  const strong = text.includes("likely") || text.includes("strong") || rowScore(row) >= 70;
-  return `${sale ? "sale" : "rental"}-${strong ? "strong" : "possible"}` as FilterTab;
+function resultCategory(row: RentCastListing, searchRows: RentCastListing[]): FilterTab {
+  return listingResultCategory(row, searchRows);
 }
 
 function formatListedDate(value?: string | null) {
@@ -208,8 +204,24 @@ function LabelBadge({ row }: { row: RentCastListing }) {
   );
 }
 
-function rowScore(row: RentCastListing): number {
-  return ownerScore(row);
+function rowScore(row: RentCastListing, searchRows?: RentCastListing[]): number {
+  return listingResultScore(row, searchRows);
+}
+
+function ListingMatchBadge({ row, searchRows }: { row: RentCastListing; searchRows: RentCastListing[] }) {
+  const score = rowScore(row, searchRows);
+  const band = ownerConfidenceBand(score);
+  const checked = hasContactScore(row);
+  return <div className="flex flex-wrap gap-1">
+    <Tooltip>
+      <TooltipTrigger asChild><span tabIndex={0}><Badge variant={band === 'High' ? 'default' : band === 'Medium' ? 'secondary' : 'outline'}>{band} {score}{!checked ? ' · listing' : ''}</Badge></span></TooltipTrigger>
+      <TooltipContent className="z-[10000] max-w-sm">
+        <p>{checked ? 'Combined listing and owner contact score' : 'Listing match score; owner contact info has not been checked'}: {score}/100</p>
+        <p className="mt-1 text-xs">Listing evidence: {listingMatchScore(row, searchRows)}/100{checked ? ` · Contact evidence: ${Math.round(row.skip_trace_confidence!)}/100` : ''}. A match score is not proof of ownership.</p>
+      </TooltipContent>
+    </Tooltip>
+    {score < 40 && <Badge variant="outline" className="text-[10px]">Likely managed</Badge>}
+  </div>;
 }
 
 function parseReasonCodes(raw: RentCastListing["reason_codes"]): string[] {
@@ -343,7 +355,7 @@ function mergeListings(
   const byId = new Map(updates.map((r) => [r.rentcast_id, r]));
   return current.map((row) => {
     const id = row.rentcast_id;
-    if (id && byId.has(id)) return keepTableView(row, byId.get(id)!);
+    if (id && byId.has(id)) return keepTableView(row, byId.get(id)!, current);
     return row;
   });
 }
@@ -504,7 +516,7 @@ export default function RentCastListingsContent({
       if (!showInactive && isNoLongerListed(row)) return false;
       if (resultView === "best" && !passesBestView(row)) return false;
       if (flaggedOnly && computeFlags(row, estimateFor(estimates, row)).length === 0) return false;
-      return tableCategory(row) === filter;
+      return tableCategory(row, listings) === filter;
     });
   }, [listings, filter, resultView, flaggedOnly, estimates, showInactive]);
 
@@ -514,8 +526,8 @@ export default function RentCastListingsContent({
   };
 
   const likelyInView = useMemo(
-    () => filtered.filter((r) => rowScore(r) >= 60),
-    [filtered],
+    () => filtered.filter((r) => rowScore(r, listings) >= 60),
+    [filtered, listings],
   );
 
   const allVisibleSelected =
@@ -523,7 +535,10 @@ export default function RentCastListingsContent({
     filtered.every((r) => r.rentcast_id && selectedIds.has(r.rentcast_id));
 
   const applyResult = (rows: RentCastListing[] | undefined, s?: RentCastStats | null) => {
-    setListings(Array.isArray(rows) ? rows : []);
+    // Recompute even old saved searches, then freeze the full set's scraped evidence
+    // so enriching one repeated contact cannot change the other rows' listing scores.
+    const loaded = (Array.isArray(rows) ? rows : []).map(row => ({ ...row, listing_match_before_lookup: undefined }));
+    setListings(loaded.map(row => ({ ...row, listing_match_before_lookup: listingMatchScore(row, loaded) })));
     if (s) setStats(s);
     setSelectedIds(new Set());
   };
@@ -1436,7 +1451,7 @@ export default function RentCastListingsContent({
               flags: flagsFor(row),
               lat: row.latitude ?? null,
               lng: row.longitude ?? null,
-              extra: rowScore(row) >= 70 ? "High match" : "Medium match",
+              extra: rowScore(row, listings) >= 70 ? "High match" : "Medium match",
               onOpen: () => openOwner(row),
             }))}
           />
@@ -1500,7 +1515,7 @@ export default function RentCastListingsContent({
                       <TableCell className="text-xs">{row.listing_kind === "sale" ? "Selling" : "Renting"}</TableCell>
                       <TableCell className="text-sm whitespace-nowrap">{money(row.price)}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap">{formatListedDate(row.listed_date)}</TableCell>
-                      <TableCell><OwnerConfidenceBadge row={row} leadId={ownerLeadId(row)} /></TableCell>
+                      <TableCell><ListingMatchBadge row={row} searchRows={listings} /></TableCell>
                       <TableCell className="text-xs max-w-[200px]">
                         <div className="truncate">{ownerNameText(row.owner_name) || "Not yet identified"}</div>
                         <div className="text-muted-foreground truncate">
@@ -1559,7 +1574,7 @@ export default function RentCastListingsContent({
                     <p className="text-sm font-semibold leading-snug">{row.address || "Unknown address"}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge variant="secondary">{row.listing_kind === "sale" ? "Selling" : "Renting"}</Badge>
-                      <OwnerConfidenceBadge row={row} leadId={ownerLeadId(row)} />
+                      <ListingMatchBadge row={row} searchRows={listings} />
                       {row.imported_lead_id && <Badge variant="outline">Saved</Badge>}
                     </div>
                     <p className="mt-3 text-lg font-semibold">{money(row.price)}</p>
@@ -1601,8 +1616,7 @@ export default function RentCastListingsContent({
                   )}
                   {showOpsUi && (
                     <Badge variant="outline">
-                      Internal score {Math.round(rowScore(detailRow))}
-                      {detailRow.confidence_band ? ` · ${detailRow.confidence_band}` : ""}
+                      Match score {rowScore(detailRow, listings)}{!hasContactScore(detailRow) ? ' · listing' : ''}
                       {detailRow.frbo_score != null ? ` · FRBO ${detailRow.frbo_score}` : ""}
                       {detailRow.fsbo_score != null ? ` · FSBO ${detailRow.fsbo_score}` : ""}
                     </Badge>
