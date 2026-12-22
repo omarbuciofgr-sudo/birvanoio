@@ -30,6 +30,10 @@ export interface BatchDataEmail {
   type?: string;
   status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified';
   stale?: boolean;
+  /** Local part carries the identified owner's name. */
+  nameMatch?: boolean;
+  /** Local part looks like another person's name; kept, sorted last and tagged. */
+  differentName?: boolean;
   sources?: string[];
   globalDemoted?: boolean;
 }

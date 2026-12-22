@@ -20,7 +20,8 @@ export function OwnerEmail({ email, leadId, actions = true }: { email: string | 
       {(detail.status === 'catch-all' || detail.status === 'unknown' || detail.status === 'unverified' || !detail.status) && <Badge variant="outline">Unverified</Badge>}
       {detail.status === 'valid' && <Badge variant="secondary">Valid email</Badge>}
       {detail.sources?.includes('batchdata') && detail.sources.includes('tracerfy') && <Badge variant="outline">Confirmed by 2 sources</Badge>}
-      {detail.stale && <Badge variant="outline">Possibly stale</Badge>}
+      {detail.differentName && <Badge variant="outline">Different name</Badge>}
+      {detail.stale && !detail.differentName && <Badge variant="outline">Possibly stale</Badge>}
       {feedback.globallyDemoted && <Badge variant="outline">Reported inaccurate</Badge>}
       {feedback.correct && <Badge variant="secondary">Confirmed</Badge>}
     </div>

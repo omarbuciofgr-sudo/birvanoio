@@ -2,7 +2,7 @@ import { needsTracerfy, tracerfySkipTrace, mergeSameOwner } from './tracerfy.ts'
 import { verifyTopOwnerPhones } from './trestle.ts';
 import { batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataPerson, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
 import { verifyOwnerEmails } from './emailVerification.ts';
-import { computeOwnerConfidence, rankOwnerEmails, rankOwnerPhones, selectOwnerPerson, type OwnerConfidence, type OwnerMatchSource, type OwnerMatchStatus } from './ownerAccuracy.ts';
+import { bestOwnerEmail, computeOwnerConfidence, rankOwnerEmails, rankOwnerPhones, selectOwnerPerson, type OwnerConfidence, type OwnerMatchSource, type OwnerMatchStatus } from './ownerAccuracy.ts';
 
 export interface OwnerLookupContext {
   leadId?: string;
@@ -41,8 +41,7 @@ export interface AccurateOwnerContact {
 
 export function accurateOwnerListingFields(result: AccurateOwnerContact) {
   const bestPhone = result.phones.find(p => !p.hiddenBad && !p.lowConfidence && !p.globalDemoted && !p.tcpa) ?? null;
-  const bestEmail = result.emails.find(e => e.status === 'valid' && !e.globalDemoted)
-    ?? result.emails.find(e => !e.globalDemoted) ?? null;
+  const bestEmail = bestOwnerEmail(result.emails);
   return {
     owner_source: result.ownerSource ?? [],
     owner_name: result.fullName,
@@ -105,7 +104,7 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
     const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName);
     persons = [...batchPersons,...backup];
     if (alternate.person) {
-      if (identity.person && selectOwnerPerson([alternate.person],identity.person.fullName).ownerMatchStatus === 'matched') {
+      if (identity.person && selectOwnerPerson([alternate.person],identity.person.fullName,null,null,{exact:true}).ownerMatchStatus === 'matched') {
         identity = {...identity,person:mergeSameOwner(identity.person,alternate.person)}; ownerSource=['batchdata','tracerfy'];
       } else if (!identity.person || alternate.ownerMatchStatus === 'matched' && identity.ownerMatchStatus !== 'matched') {
         identity=alternate; ownerSource=['tracerfy'];
@@ -128,7 +127,7 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   let phones = rankOwnerPhones(contactPerson?.phones ?? [], signals);
   const originalBestPhoneNumber = phones[0]?.number;
   if (context.verifyPhones && identity.person) phones = rankOwnerPhones(await verifyTopOwnerPhones(admin,phones,identity.person.fullName,address,verifiedEmails.find(e=>e.status!=='invalid')?.address,context.leadId),signals);
-  const emails = rankOwnerEmails(verifiedEmails, identity.ownerName, signals);
+  const emails = rankOwnerEmails(verifiedEmails, identity.person?.fullName || identity.ownerName, signals);
   const correctReports = Math.max(0, ...signalRows.map(row => row.correct_reports ?? 0));
   const confidence = computeOwnerConfidence({ identity, phones, emails, listingStatus: context.listingStatus, lastVerifiedAt: context.lastVerifiedAt, feedback: { correctReports }, originalBestPhoneNumber });
   return {

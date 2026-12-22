@@ -33,7 +33,7 @@ export async function tracerfySkipTrace(admin: any, address: BatchDataAddress, l
   return parseTracerfy(body);
 }
 export function mergeSameOwner(a: BatchDataPerson, b: BatchDataPerson): BatchDataPerson {
-  if (selectOwnerPerson([b], a.fullName).ownerMatchStatus !== 'matched') return a;
+  if (selectOwnerPerson([b], a.fullName, null, null, { exact: true }).ownerMatchStatus !== 'matched') return a;
   const phones = new Map<string, BatchDataPhone>();
   for (const p of [...a.phones, ...b.phones]) {
     const key = p.number.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,''); const old = phones.get(key);

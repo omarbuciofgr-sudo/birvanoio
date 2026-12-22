@@ -65,7 +65,109 @@ function personNames(person: BatchDataPerson): string[] {
   return [...new Set([person.fullName, [person.firstName, person.lastName].filter(Boolean).join(' ')].filter((v): v is string => !!v))];
 }
 
-function oneNameMatch(person: BatchDataPerson, target?: string | null): NameMatch {
+
+/** Optimal string alignment distance: insert, delete, substitute or swap neighbours. */
+export function damerauLevenshtein(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+
+export function jaroWinkler(a: string, b: string): number {
+  if (a === b) return 1;
+  if (!a.length || !b.length) return 0;
+  const range = Math.max(0, Math.floor(Math.max(a.length, b.length) / 2) - 1);
+  const aHit = Array(a.length).fill(false), bHit = Array(b.length).fill(false);
+  let matches = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = Math.max(0, i - range); j < Math.min(b.length, i + range + 1); j++) {
+      if (bHit[j] || a[i] !== b[j]) continue;
+      aHit[i] = bHit[j] = true; matches++; break;
+    }
+  }
+  if (!matches) return 0;
+  let transpositions = 0, k = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (!aHit[i]) continue;
+    while (!bHit[k]) k++;
+    if (a[i] !== b[k]) transpositions++;
+    k++;
+  }
+  const jaro = (matches / a.length + matches / b.length + (matches - transpositions / 2) / matches) / 3;
+  let prefix = 0;
+  while (prefix < 4 && prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+  return jaro + prefix * 0.1 * (1 - jaro);
+}
+
+/** First names only: tolerate a deed typo (Gullermo/Guillermo). Last names are never fuzzed. */
+function firstNamesMatch(a: string, b: string, fuzzy = true): boolean {
+  const x = canonicalFirst(a), y = canonicalFirst(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const shortest = Math.min(x.length, y.length);
+  if (!fuzzy || shortest < 4) return false;
+  return damerauLevenshtein(x, y) <= (shortest >= 7 ? 2 : 1) || jaroWinkler(x, y) >= 0.92;
+}
+
+const KNOWN_FIRST_NAMES = new Set([...Object.keys(NICKNAMES), ...Object.values(NICKNAMES),
+  'maria', 'jose', 'juan', 'diana', 'mary', 'linda', 'sarah', 'karen', 'nancy', 'lisa', 'laura', 'emily', 'anna', 'carlos', 'luis', 'jorge', 'mark', 'paul', 'kevin', 'brian', 'jason', 'ryan', 'eric', 'scott', 'andrew', 'peter', 'amanda', 'melissa', 'michelle', 'stephanie', 'angela', 'nicole', 'rachel', 'heather', 'amy', 'kimberly', 'donna', 'carol', 'sharon', 'patricia'].filter(n => n.length >= 4));
+
+export interface EmailNameEvidence { lastInitial: boolean; firstName: boolean; lastName: boolean; match: boolean; differentName: boolean }
+
+/** What an email's local part says about a person name, e.g. gmarrero@ or guillermos@ for Guillermo Marrero. */
+export function emailNameEvidence(address: string, ownerName?: string | null): EmailNameEvidence {
+  const none = { lastInitial: false, firstName: false, lastName: false, match: false, differentName: false };
+  const local = (address.toLowerCase().split('@')[0] ?? '').split('+')[0];
+  const tokens = local.split(/[^a-z]+/).filter(Boolean);
+  const compact = tokens.join('');
+  if (!compact || !ownerName || isEntityOwner(ownerName)) return none;
+  let lastInitial = false, firstName = false, lastName = false;
+  for (const name of coOwnerNames(ownerName)) {
+    const { first, last } = splitName(name);
+    if (!first || !last || first === last) continue;
+    const lasts = [...lastVariants(last), last].filter(l => l.length >= 4);
+    const initial = first[0];
+    for (const l of lasts) {
+      if (compact.includes(l)) lastName = true;
+      if (compact.includes(initial + l) || compact.includes(l + initial)
+        || tokens.includes(l) && tokens.some(t => t !== l && t[0] === initial)) lastInitial = true;
+    }
+    const firsts = [...new Set([first, canonicalFirst(first)])].filter(f => f.length >= 3);
+    for (const f of firsts) {
+      if (f.length < 4) { if (tokens.includes(f)) firstName = true; continue; }
+      for (const token of tokens) {
+        for (let len = Math.max(4, f.length - 1); len <= Math.min(token.length, f.length + 1); len++) {
+          if (firstNamesMatch(token.slice(0, len), f)) firstName = true;
+        }
+      }
+    }
+  }
+  const match = lastInitial || firstName;
+  let differentName = false;
+  if (!match && !lastName) {
+    const generic = (part: string) => GENERIC_EMAIL_PARTS.has(part);
+    // first.last / first_last with someone else's surname
+    const dotted = /^([a-z]{2,})[._-]([a-z]{4,})\d*$/.exec(local);
+    if (dotted && !generic(dotted[1]) && !generic(dotted[2])) differentName = true;
+    // firstlast with a recognizable first name and someone else's surname
+    if (!differentName && tokens.length === 1) {
+      const lead = [...KNOWN_FIRST_NAMES].find(n => compact.startsWith(n) && compact.length - n.length >= 4);
+      if (lead && !generic(compact.slice(lead.length))) differentName = true;
+    }
+  }
+  return { lastInitial, firstName, lastName, match, differentName };
+}
+
+function emailsSupportName(person: BatchDataPerson, name: string): boolean {
+  return person.emails.some(e => e.status !== 'invalid' && emailNameEvidence(e.address, name).match);
+}
+
+function oneNameMatch(person: BatchDataPerson, target?: string | null, fuzzy = true): NameMatch {
   if (!target?.trim() || isEntityOwner(target)) return 'none';
   const t = splitName(target);
   if (!t.first || !t.last) return 'none';
@@ -74,14 +176,16 @@ function oneNameMatch(person: BatchDataPerson, target?: string | null): NameMatc
     if (!p.first || !p.last) continue;
     const arrangements = [{ first: t.first, last: t.last }, { first: t.last, last: t.first }];
     for (const candidate of arrangements) {
-      const firstMatches = canonicalFirst(candidate.first) === canonicalFirst(person.firstName || p.first)
-        || canonicalFirst(candidate.first) === canonicalFirst(p.first);
+      const firstMatches = firstNamesMatch(candidate.first, cleanWords(person.firstName)[0] || p.first, fuzzy)
+        || firstNamesMatch(candidate.first, p.first, fuzzy);
       const targetLast = lastVariants(candidate.last);
       const personLast = new Set([...lastVariants(person.lastName), ...lastVariants(p.last)]);
       const lastMatches = [...targetLast].some(last => personLast.has(last));
       if (firstMatches && lastMatches) return 'matched';
       const firstInitialMatches = candidate.first[0] === p.first[0] && (candidate.first.length === 1 || p.first.length === 1);
       if (lastMatches && (firstMatches || firstInitialMatches)) return 'partial';
+      // Same surname, different first name: only email evidence for the target name keeps this person.
+      if (fuzzy && lastMatches && emailsSupportName(person, `${candidate.first} ${candidate.last}`)) return 'partial';
     }
   }
   return 'none';
@@ -92,8 +196,8 @@ function coOwnerNames(value?: string | null): string[] {
   return value.split(/\s+(?:&|and)\s+|\s*;\s*/i).map(v => v.trim()).filter(Boolean);
 }
 
-function bestNameMatch(person: BatchDataPerson, value?: string | null): NameMatch {
-  const matches = coOwnerNames(value).map(name => oneNameMatch(person, name));
+function bestNameMatch(person: BatchDataPerson, value?: string | null, fuzzy = true): NameMatch {
+  const matches = coOwnerNames(value).map(name => oneNameMatch(person, name, fuzzy));
   return matches.includes('matched') ? 'matched' : matches.includes('partial') ? 'partial' : 'none';
 }
 
@@ -102,18 +206,24 @@ export function selectOwnerPerson(
   listingContactName?: string | null,
   deedOwnerName?: string | null,
   representativeName?: string | null,
+  /** exact: no typo tolerance or email inference; used when merging two providers' records of one person. */
+  options: { exact?: boolean } = {},
 ): OwnerIdentityResult {
+  const fuzzy = !options.exact;
   const providerMatched = persons.some(p => p.matched);
   const entityName = [deedOwnerName, listingContactName].find(isEntityOwner) ?? null;
   let selected: { person: BatchDataPerson; listingMatch: NameMatch; deedMatch: NameMatch; source: OwnerMatchSource } | null = null;
   let bestRank = -1;
   for (const person of persons) {
     if (person.deceased) continue;
-    const listingMatch = bestNameMatch(person, listingContactName);
-    const deedMatch = bestNameMatch(person, deedOwnerName);
-    const representativeMatch = bestNameMatch(person, representativeName);
+    const listingMatch = bestNameMatch(person, listingContactName, fuzzy);
+    const deedMatch = bestNameMatch(person, deedOwnerName, fuzzy);
+    const representativeMatch = bestNameMatch(person, representativeName, fuzzy);
     const effectiveDeed = deedMatch !== 'none' ? deedMatch : representativeMatch;
-    const rank = listingMatch === 'matched' ? 100 : effectiveDeed === 'matched' ? 80 : listingMatch === 'partial' ? 60 : effectiveDeed === 'partial' ? 40 : person.ownerOfRecord ? 20 : -1;
+    const baseRank = listingMatch === 'matched' ? 100 : effectiveDeed === 'matched' ? 80 : listingMatch === 'partial' ? 60 : effectiveDeed === 'partial' ? 40 : person.ownerOfRecord ? 20 : -1;
+    // An exactly spelled name outranks a typo-tolerant one at the same level (Maria vs Mario in one household).
+    const exactName = listingMatch === 'matched' ? listingContactName : effectiveDeed === 'matched' ? (deedMatch !== 'none' ? deedOwnerName : representativeName) : null;
+    const rank = baseRank + (fuzzy && exactName && bestNameMatch(person, exactName, false) === 'matched' ? 1 : 0);
     if (rank > bestRank) {
       bestRank = rank;
       selected = { person, listingMatch, deedMatch: effectiveDeed, source: listingMatch !== 'none' ? 'listing_name' : effectiveDeed !== 'none' ? 'deed_owner' : 'none' };
@@ -121,7 +231,7 @@ export function selectOwnerPerson(
   }
 
   if (entityName && (!selected || selected.source === 'none')) {
-    const representative = representativeName ? persons.find(p => bestNameMatch(p, representativeName) !== 'none') : null;
+    const representative = representativeName ? persons.find(p => bestNameMatch(p, representativeName, fuzzy) !== 'none') : null;
     return {
       ownerName: entityName, firstName: null, lastName: null, ownerMatchSource: 'deed_owner', ownerMatchStatus: 'entity',
       listingMatch: 'none', deedMatch: 'none', entityOwnerName: entityName, entityContactName: representative?.fullName ?? null,
@@ -192,21 +302,29 @@ export function rankOwnerEmails(emails: BatchDataEmail[], ownerName?: string | n
     const local = rawLocal?.split('+')[0] ?? '';
     const parts = cleanWords(local).filter(part => !GENERIC_EMAIL_PARTS.has(part));
     const compact = local.replace(/[^a-z]/g, '');
-    const ownerEvidence = [...ownerNames].some(name => name.length >= 3 && (compact.includes(name) || parts.includes(name)));
+    const evidence = emailNameEvidence(address, ownerName);
+    const ownerEvidence = evidence.match || [...ownerNames].some(name => name.length >= 3 && (compact.includes(name) || parts.includes(name)));
     const differentPersonPattern = /^[a-z][a-z]{4,}\d*$/i.test(local) && !ownerEvidence && !GENERIC_EMAIL_PARTS.has(compact);
     const signal = signals[address];
     return {
       ...email,
       address,
+      nameMatch: evidence.match,
+      differentName: evidence.differentName && !ownerEvidence,
       stale: domain === 'edu' || domain?.endsWith('.edu') || differentPersonPattern,
       globalDemoted: (signal?.wrongReports ?? 0) >= 2,
     };
   }).sort((a, b) => {
     const quality = (e: BatchDataEmail) => e.status === 'valid' ? 0 : e.status === 'catch-all' ? 1 : e.status === 'invalid' ? 4 : 2;
     return Number(!!a.globalDemoted) - Number(!!b.globalDemoted)
+      || Number(a.status === 'invalid') - Number(b.status === 'invalid')
+      || Number(!!a.differentName) - Number(!!b.differentName)
+      || Number(!!b.nameMatch) - Number(!!a.nameMatch)
       || quality(a) - quality(b) || Number(!!a.stale) - Number(!!b.stale) || a.address.localeCompare(b.address);
   });
 }
+
+export const EMAIL_NAME_CHECK = 'Email matches owner name';
 
 export function confidenceBand(score: number): 'High' | 'Medium' | 'Low' {
   return score >= 70 ? 'High' : score >= 40 ? 'Medium' : 'Low';
@@ -244,6 +362,8 @@ export function computeOwnerConfidence(input: {
   const catchAll = input.emails.some(e => e.status === 'catch-all' && !e.globalDemoted);
   const emailPoints = valid ? 15 : catchAll ? 7 : 0;
   checks.push({ label: valid ? 'Valid email verified' : catchAll ? 'Catch-all email' : 'No verified email', points: emailPoints, passed: emailPoints > 0 });
+  const emailNamed = input.emails.some(e => (e.status === 'valid' || e.status === 'catch-all') && !e.globalDemoted && e.nameMatch);
+  if (input.emails.length) checks.push({ label: EMAIL_NAME_CHECK, points: emailNamed ? 10 : 0, passed: emailNamed });
 
   const now = input.now ?? new Date();
   const verifiedTime = input.lastVerifiedAt ? Date.parse(input.lastVerifiedAt) : NaN;
@@ -265,4 +385,64 @@ export function computeOwnerConfidence(input: {
   }
   const score = Math.max(0, Math.min(100, checks.reduce((sum, check) => sum + check.points, 0)));
   return { score, band: confidenceBand(score), checks };
+}
+
+const IDENTITY_LABELS = new Set(['Owner not verified', 'Entity owner identified', 'Partial owner name match', 'Owner name matched']);
+
+export interface StoredOwnerRow {
+  owner_name?: unknown; deed_owner_name?: unknown; listing_contact_name?: unknown;
+  owner_match_status?: string | null; owner_match_source?: string | null;
+  all_emails?: unknown; confidence_breakdown?: unknown;
+}
+
+/**
+ * Re-scores an already looked-up row from what is stored, without any provider call.
+ * Stored rows do not keep the looked-up person's own name when the match failed, so an unverified row is
+ * upgraded only on email evidence for the deed/listing name: surname plus first name -> matched,
+ * surname plus initial or first name alone -> partial. A stored status is never downgraded.
+ */
+export function rescoreStoredOwner(row: StoredOwnerRow) {
+  const text = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : null;
+  const listingName = text(row.listing_contact_name), deedName = text(row.deed_owner_name)?.split(';')[0]?.trim() || null;
+  const targetName = listingName || deedName || text(row.owner_name);
+  const stored = (Array.isArray(row.all_emails) ? row.all_emails : [])
+    .map(e => typeof e === 'string' ? { address: e } : e as BatchDataEmail).filter(e => typeof e?.address === 'string' && e.address.includes('@'));
+  let status = (row.owner_match_status ?? 'unverified') as OwnerMatchStatus;
+  const rankName = status === 'unverified' ? targetName : text(row.owner_name) || targetName;
+  const emails = rankOwnerEmails(stored, rankName).map(e => ({ ...e, globalDemoted: stored.find(o => o.address.toLowerCase() === e.address)?.globalDemoted ?? false }));
+  const usable = emails.filter(e => e.status !== 'invalid' && !e.globalDemoted);
+  let source = row.owner_match_source ?? 'none';
+  let upgradedFrom: OwnerMatchStatus | null = null;
+  if ((status === 'unverified' || status === 'partial') && targetName && !isEntityOwner(targetName)) {
+    const evidence = usable.map(e => emailNameEvidence(e.address, targetName));
+    const next: OwnerMatchStatus = evidence.some(e => e.firstName) && evidence.some(e => e.lastName) ? 'matched' : evidence.some(e => e.match) ? 'partial' : status;
+    if (next !== status && !(status === 'partial' && next !== 'matched')) {
+      upgradedFrom = status; status = next; source = listingName ? 'listing_name' : 'deed_owner';
+    }
+  }
+  const oldChecks = (Array.isArray(row.confidence_breakdown) ? row.confidence_breakdown : []) as ConfidenceCheck[];
+  const checks = oldChecks.filter(c => c.label !== EMAIL_NAME_CHECK).map(c => {
+    if (!upgradedFrom || !IDENTITY_LABELS.has(c.label)) return c;
+    const points = status === 'matched' ? (source === 'listing_name' ? 30 : 25) : 15;
+    return { label: status === 'matched' ? 'Owner name matched' : 'Partial owner name match', points, passed: true };
+  });
+  if (emails.length) {
+    const named = usable.some(e => (e.status === 'valid' || e.status === 'catch-all') && e.nameMatch);
+    const at = Math.max(0, checks.findIndex(c => /email/i.test(c.label)) + 1);
+    checks.splice(at, 0, { label: EMAIL_NAME_CHECK, points: named ? 10 : 0, passed: named });
+  }
+  const score = Math.max(0, Math.min(100, checks.reduce((sum, c) => sum + Number(c.points || 0), 0)));
+  const bestEmail = bestOwnerEmail(emails);
+  return {
+    owner_match_status: status, owner_match_source: source, all_emails: emails, owner_email: bestEmail?.address ?? null,
+    skip_trace_confidence: score, confidence_score: score, confidence_band: confidenceBand(score).toLowerCase(), confidence_breakdown: checks,
+    upgraded: upgradedFrom !== null,
+  };
+}
+
+/** The email shown as the owner's: verified first, never another person's name when a better one exists. */
+export function bestOwnerEmail<T extends BatchDataEmail>(emails: T[]): T | null {
+  const usable = emails.filter(e => !e.globalDemoted && e.status !== 'invalid');
+  return usable.find(e => e.status === 'valid' && !e.differentName) ?? usable.find(e => !e.differentName)
+    ?? usable.find(e => e.status === 'valid') ?? emails.find(e => !e.globalDemoted) ?? null;
 }

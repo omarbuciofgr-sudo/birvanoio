@@ -22,5 +22,7 @@ export type OwnerEmailDetail = {
   type?: string;
   status?: 'valid' | 'catch-all' | 'invalid' | 'unknown' | 'unverified';
   stale?: boolean;
+  nameMatch?: boolean;
+  differentName?: boolean;
   globalDemoted?: boolean;
 };

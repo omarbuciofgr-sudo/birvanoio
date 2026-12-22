@@ -108,8 +108,9 @@ function keepTableView(row: RentCastListing, update: Partial<RentCastListing>, s
   return { ...row, ...update, listing_match_before_lookup: listingMatchScore(row, searchRows) } as RentCastListing;
 }
 
-function passesBestView(row: RentCastListing): boolean {
-  // Weak matches belong in Possible; never drop them after contact enrichment.
+function passesBestView(_row: RentCastListing): boolean {
+  // Best matches never drops a row: a completed contact lookup (enriched_at or skip_trace_confidence)
+  // stays visible whatever its score, and the low-confidence warning carries the caveat instead.
   return true;
 }
 

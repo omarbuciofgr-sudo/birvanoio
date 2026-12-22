@@ -34,7 +34,7 @@ export type OwnerExportRow = {
 };
 
 function csvCell(value: unknown) { return `"${String(value ?? '').replace(/"/g, '""')}"`; }
-function emailText(email: OwnerEmailDetail) { return `${email.address} (${email.status === 'valid' ? 'valid' : email.status === 'catch-all' ? 'catch-all / unverified' : 'unverified'}${email.stale ? ', possibly stale' : ''})`; }
+function emailText(email: OwnerEmailDetail) { return `${email.address} (${email.status === 'valid' ? 'valid' : email.status === 'catch-all' ? 'catch-all / unverified' : 'unverified'}${email.differentName ? ', different name' : email.stale ? ', possibly stale' : ''})`; }
 
 export async function buildOwnerAccuracyCsv(inputRows: OwnerExportRow[], excludeDnc = true): Promise<{ csv: string; count: number; excludedInactive: number }> {
   const rows = await verifySavedOwnerRows(inputRows.filter(row => !isNoLongerListed(row)));

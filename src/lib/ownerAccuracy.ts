@@ -131,7 +131,8 @@ export function ownerEmails(row: { owner_email?: string | null; all_emails?: Arr
     const key = email.address.toLowerCase();
     if (!emails.has(key)) emails.set(key, { ...email, address: key });
   }
-  return [...emails.values()];
+  // Emails in another person's name stay available but always come last.
+  return [...emails.values()].sort((a, b) => Number(!!a.differentName) - Number(!!b.differentName));
 }
 
 export function isNoLongerListed(row: { listing_status?: string | null; market_status?: string | null; status?: string | null }): boolean {
