@@ -833,28 +833,69 @@ const Leads = () => {
           </div>
           <div className="grid gap-3 md:hidden">
             {pagedLeads.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No leads found</div>
+              <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No leads found</div>
             ) : pagedLeads.map((lead) => {
               const details = leadListingDetails(lead.notes);
               const status = statusConfig[lead.status] || statusConfig.new;
+              const location = [lead.city, lead.state].filter(Boolean).join(", ");
+              const openLead = () => navigate(lead.industry === "Real Estate" ? `/dashboard/owners/${encodeURIComponent(`lead:${lead.id}`)}` : `/dashboard/leads/${lead.id}`);
               return (
-                <div key={lead.id} role="button" tabIndex={0} onClick={() => navigate(lead.industry === "Real Estate" ? `/dashboard/owners/${encodeURIComponent(`lead:${lead.id}`)}` : `/dashboard/leads/${lead.id}`)} onKeyDown={(event) => { if (event.key === "Enter") navigate(lead.industry === "Real Estate" ? `/dashboard/owners/${encodeURIComponent(`lead:${lead.id}`)}` : `/dashboard/leads/${lead.id}`); }} className="rounded-md border border-border bg-card p-4 shadow-sm">
+                <div
+                  key={lead.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open ${lead.business_name}`}
+                  onClick={openLead}
+                  onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) openLead(); }}
+                  className={`rounded-lg border bg-card p-4 shadow-sm transition-colors ${selectedLeads.has(lead.id) ? 'border-primary/40 bg-primary/[0.03]' : 'border-border/60'}`}
+                >
                   <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center" onClick={(event) => event.stopPropagation()}>
-                      <Checkbox className="h-6 w-6" checked={selectedLeads.has(lead.id)} onCheckedChange={() => toggleSelectLead(lead.id)} aria-label={`Select ${lead.business_name}`} />
+                    <div className="flex h-8 w-6 shrink-0 items-center justify-center" onClick={(event) => event.stopPropagation()}>
+                      <Checkbox className="h-5 w-5" checked={selectedLeads.has(lead.id)} onCheckedChange={() => toggleSelectLead(lead.id)} aria-label={`Select ${lead.business_name}`} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold leading-snug">{lead.business_name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{[lead.city, lead.state].filter(Boolean).join(", ")}</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {details.kind && <Badge variant="secondary">{details.kind === "sale" ? "Selling" : "Renting"}</Badge>}
-                        <Badge variant="outline" className={status.color}>{status.label}</Badge>
-                        {lead.phone && <OwnerPhone phone={lead.phone} phoneDetails={lead.all_phones as any} leadId={lead.id} hideDnc={hideDnc} blocked={lead.do_not_contact} />}
-                        {lead.industry === 'Real Estate' && <OwnerConfidenceBadge row={{ ...lead, skip_trace_confidence: lead.lead_score }} leadId={lead.id} />}
-                        {lead.email && <Badge variant="outline">Email</Badge>}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold leading-5">{lead.business_name}</p>
+                          {location && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" />{location}</p>}
+                        </div>
+                        {details.price && <p className="shrink-0 text-base font-semibold leading-5">{details.price}</p>}
                       </div>
-                      {details.price && <p className="mt-3 text-lg font-semibold">{details.price}</p>}
                     </div>
+                  </div>
+
+                  <div className="mt-4 space-y-3 border-t border-border/60 pt-3">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      <span className="break-words text-xs font-medium">{lead.contact_name || "No contact name"}</span>
+                      {lead.industry === 'Real Estate' && <Badge variant="outline" className="text-[10px] capitalize">{lead.owner_match_status || 'unverified'}</Badge>}
+                    </div>
+                    {lead.phone && (
+                      <div className="grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2" onClick={(event) => event.stopPropagation()}>
+                        <Phone className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                        <div className="min-w-0 [&>div]:space-y-1.5 [&>div>div]:items-start [&_a]:text-sm [&_a]:font-medium">
+                          <OwnerPhone phone={lead.phone} phoneDetails={lead.all_phones as any} leadId={lead.id} hideDnc={hideDnc} blocked={lead.do_not_contact} />
+                        </div>
+                      </div>
+                    )}
+                    {lead.email && (
+                      <div className="grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2" onClick={(event) => event.stopPropagation()}>
+                        <Mail className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                        <div className="min-w-0 [&>div]:space-y-1.5 [&>div>div]:items-start [&_a]:text-sm">
+                          <OwnerEmail email={lead.email} leadId={lead.id} actions={false} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3" onClick={(event) => event.stopPropagation()}>
+                    {details.kind && <Badge variant="secondary">{details.kind === "sale" ? "Selling" : "Renting"}</Badge>}
+                    <Badge variant="outline" className={status.color}>{status.label}</Badge>
+                    {lead.industry === 'Real Estate' && <OwnerConfidenceBadge row={{ ...lead, skip_trace_confidence: lead.lead_score }} leadId={lead.id} />}
+                    {lead.source_url && (
+                      <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex min-h-8 items-center gap-1 text-xs text-primary hover:underline">
+                        View listing <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
                   </div>
                 </div>
               );
