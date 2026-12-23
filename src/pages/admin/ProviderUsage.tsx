@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format, parseISO } from 'date-fns';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -161,6 +161,16 @@ export default function ProviderUsage() {
       return data as unknown as ProviderDashboard;
     },
   });
+  const { data: alerts } = useQuery({
+    queryKey: ['admin-alerts'],
+    refetchInterval: 60000,
+    queryFn: async () => {
+      const since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+      const { data, error } = await supabase.from('admin_alerts').select('id, kind, alert_date, message, details').gte('alert_date', since).order('alert_date', { ascending: false }).order('id').limit(20);
+      if (error) throw error;
+      return data;
+    },
+  });
   const chart = data ? pivotDaily(data.daily) : [];
   const totalToday = data?.providers.reduce((sum, p) => sum + Number(p.today.cost), 0) ?? 0;
   const totalPeriod = data?.providers.reduce((sum, p) => sum + Number(p.period.cost), 0) ?? 0;
@@ -182,6 +192,18 @@ export default function ProviderUsage() {
             <Button size="sm" variant="outline" className="h-8" onClick={() => refetch()} aria-label="Refresh now"><RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /></Button>
           </div>
         </div>
+
+        {!!alerts?.length && (
+          <div role="alert" data-testid="admin-alerts" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <p className="flex items-center gap-2 font-medium text-destructive"><AlertTriangle className="h-4 w-4" />Provider alerts, last 7 days</p>
+            <ul className="mt-1.5 space-y-1 text-foreground">
+              {alerts.map(a => {
+                const d = (a.details ?? {}) as { balance?: number | null; cost?: number | null };
+                return <li key={a.id}><span className="tabular-nums text-muted-foreground">{format(parseISO(a.alert_date), 'MMM d')}</span> · {a.message}{typeof d.balance === 'number' && ` Balance left: $${d.balance}.`}{typeof d.cost === 'number' && ` One lookup costs up to $${d.cost}.`}</li>;
+              })}
+            </ul>
+          </div>
+        )}
 
         {isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading provider usage…</p>}
         {isError && <p role="alert" className="text-sm text-destructive">Provider usage could not be loaded. Refresh to try again.</p>}

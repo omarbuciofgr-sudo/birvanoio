@@ -6,8 +6,8 @@ export const TRACERFY_ADVANCED_ENDPOINT = 'https://tracerfy.com/v1/api/trace/enh
 export function needsTracerfy(identity: OwnerIdentityResult): boolean {
   return !identity.person || !identity.person.phones.some(p => !p.tcpa && !p.lowConfidence && !p.globalDemoted && (p.score ?? 0) >= 60 && (/mobile|cell|wireless/i.test(p.type) || p.reachable === true));
 }
-export function tracerfyRequest(address: BatchDataAddress) {
-  const advanced = !address.ownerName || isEntityOwner(address.ownerName);
+export function tracerfyRequest(address: BatchDataAddress, ownerSearch = false) {
+  const advanced = ownerSearch || !address.ownerName || isEntityOwner(address.ownerName);
   const words = (address.ownerName ?? '').trim().split(/\s+/);
   return { advanced, endpoint: advanced ? TRACERFY_ADVANCED_ENDPOINT : TRACERFY_STANDARD_ENDPOINT, body: { address: address.street, city: address.city, state: address.state, zip: address.zip, find_owner: advanced, ...(!advanced ? { first_name: words[0], last_name: words.slice(1).join(' ') } : {}) } };
 }
@@ -21,16 +21,21 @@ export function parseTracerfy(body: any): BatchDataPerson[] {
     emails: (Array.isArray(p.emails) ? p.emails : []).flatMap((v: any) => { const address = typeof v === 'string' ? v : v.email; return typeof address === 'string' ? [{ address, sources: ['tracerfy'] }] : []; }),
   }));
 }
-export async function tracerfySkipTrace(admin: any, address: BatchDataAddress, leadId?: string): Promise<BatchDataPerson[]> {
-  if (!Deno.env.get('TRACERFY_API_KEY')) { console.info('[tracerfy] key missing; skipped'); return []; }
-  if (!address.city || !address.state || !address.street) { console.info('[tracerfy] incomplete address; skipped'); return []; }
-  const request = tracerfyRequest(address);
-  const body = await cachedProviderCall(admin, 'tracerfy', request.endpoint, normalizedProviderKey([address.street,address.city,address.state,address.zip]), leadId, request.advanced, async () => {
+export interface TracerfyLookup { answered: boolean; advanced: boolean; persons: BatchDataPerson[] }
+/** `answered` is false when Tracerfy could not be asked or failed (no key, daily cap, error), true for a hit or a miss.
+ *  `ownerSearch` forces the address-based owner search, used when BatchData is down and a name lookup found nothing. */
+export async function tracerfyLookup(admin: any, address: BatchDataAddress, leadId?: string, ownerSearch = false): Promise<TracerfyLookup> {
+  const request = tracerfyRequest(address, ownerSearch);
+  const none = { answered: false, advanced: request.advanced, persons: [] };
+  if (!Deno.env.get('TRACERFY_API_KEY')) { console.info('[tracerfy] key missing; skipped'); return none; }
+  if (!address.city || !address.state || !address.street) { console.info('[tracerfy] incomplete address; skipped'); return none; }
+  const key = normalizedProviderKey([address.street,address.city,address.state,address.zip]) + (ownerSearch ? '|owner' : '');
+  const body = await cachedProviderCall(admin, 'tracerfy', request.endpoint, key, leadId, request.advanced, async () => {
     const res = await fetch(request.endpoint, { method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('TRACERFY_API_KEY')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(request.body), signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error(`http_${res.status}`);
     const data = await res.json(); if (typeof data.hit !== 'boolean') throw new Error('Invalid provider response'); return data;
   });
-  return parseTracerfy(body);
+  return { answered: typeof body?.hit === 'boolean', advanced: request.advanced, persons: parseTracerfy(body) };
 }
 export function mergeSameOwner(a: BatchDataPerson, b: BatchDataPerson): BatchDataPerson {
   if (selectOwnerPerson([b], a.fullName, null, null, { exact: true }).ownerMatchStatus !== 'matched') return a;

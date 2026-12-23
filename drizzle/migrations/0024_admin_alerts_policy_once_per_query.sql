@@ -1,0 +1,2 @@
+DROP POLICY "Admins can read admin alerts" ON public.admin_alerts;
+CREATE POLICY "Admins can read admin alerts" ON public.admin_alerts FOR SELECT TO authenticated USING ((select public.has_role((select auth.uid()), 'admin')));

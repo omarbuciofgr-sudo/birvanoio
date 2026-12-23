@@ -178,6 +178,13 @@ export function parseBatchDataBody(data: any): Omit<BatchDataResult, 'httpStatus
   };
 }
 
+/** BatchData refused the request because the account is out of balance or quota. */
+export function batchDataBalanceError(httpStatus: number, body: string): { balance: number | null; cost: number | null } | null {
+  if (![402, 403].includes(httpStatus) || !/insufficient balance|out of credits|quota/i.test(body)) return null;
+  const amount = (pattern: RegExp) => { const m = body.match(pattern); return m && Number.isFinite(Number(m[1])) ? Number(m[1]) : null; };
+  return { balance: amount(/available balance is ([\d.]+\d)/i), cost: amount(/cost up to ([\d.]+\d)/i) };
+}
+
 function ownerNameRequest(name?: string | null) {
   const clean = name?.trim().replace(/\s+/g, ' ');
   if (!clean) return undefined;
@@ -203,6 +210,7 @@ export async function batchDataSkipTrace(address: BatchDataAddress, apiKey = Den
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ requests: [request], options: { includeTCPABlacklistedPhones: true } }),
+      signal: AbortSignal.timeout(20000),
     });
     const text = await res.text();
     const rawSummary = text.slice(0, 4000);
@@ -238,6 +246,7 @@ export async function batchDataPropertyOwner(address: BatchDataAddress, apiKey =
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ requests: [{ address: { street: address.street || '', city: address.city || '', state: address.state || '', zip: address.zip || '' } }] }),
+      signal: AbortSignal.timeout(15000),
     });
     const text = await res.text();
     console.log('[BatchData] property-owner status', res.status);

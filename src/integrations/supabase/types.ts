@@ -14,6 +14,34 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_alerts: {
+        Row: {
+          alert_date: string
+          created_at: string
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          message: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_date?: string
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          message: string
+        }
+        Update: {
+          alert_date?: string
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          message?: string
+        }
+        Relationships: []
+      }
       ai_agents: {
         Row: {
           created_at: string
@@ -3102,6 +3130,7 @@ export type Database = {
           listing_id: string
           phone_found: boolean
           provider_response: Json | null
+          provider_used: string | null
           status: string
           user_id: string
         }
@@ -3117,6 +3146,7 @@ export type Database = {
           listing_id: string
           phone_found?: boolean
           provider_response?: Json | null
+          provider_used?: string | null
           status?: string
           user_id: string
         }
@@ -3131,6 +3161,7 @@ export type Database = {
           listing_id?: string
           phone_found?: boolean
           provider_response?: Json | null
+          provider_used?: string | null
           status?: string
           user_id?: string
         }

@@ -160,13 +160,15 @@ Deno.serve(async (req) => {
       result = await lookupAccurateOwnerContact(admin, { ...addressData }, { listingContactName, listingContactPhone: listingPhone, deedOwnerName, lastVerifiedAt, listingStatus, leadId: listingId, verifyPhones: true });
       lastProvider = { http_status: result.httpStatus, body: result.rawSummary };
     }
-    if (!result.ok) console.error('[Skip Trace] BatchData failed:', result.error);
+    if (!result.ok) console.error('[Skip Trace] Both providers failed:', result.error);
     const data = responseData(result);
     const found = contactFound(data);
     // What the listing itself shows always stays on the row, even when the provider finds nothing.
     const listingOnly = !found.phone && !found.email && !!listingPhone;
     const kept = listing?.listing_contact_checked_at ? { listing_contact_name: listing.listing_contact_name ?? null, listing_contact_phone: listing.listing_contact_phone ?? null, listing_contact_role: listing.listing_contact_role ?? null, listing_contact_role_reason: listing.listing_contact_role_reason ?? null, listing_contact_role_evidence: listing.listing_contact_role_evidence ?? {} } : {};
     const next = listing ? { ...listing, ...accurateOwnerListingFields(result), ...kept, ...(listingOnly ? { contact_status: 'phone_only', contact_source: 'listing' } : {}) } : null;
+    const providerUsed = lastProvider ? (result.providerUsed?.join('+') || null) : 'saved';
+    if (providerUsed) await admin.from('owner_contact_lookups').update({ provider_used: providerUsed }).eq('id', auditId);
     const { data: charge, error: finishError } = await admin.rpc('finish_owner_contact_lookup', {
       p_id: auditId, p_phone: found.phone, p_email: found.email, p_listing: next,
       p_error: result.ok ? null : 'provider_unavailable',

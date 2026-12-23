@@ -162,6 +162,20 @@
       "when": 1797371380867,
       "tag": "0022_notes_are_not_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798063458630,
+      "tag": "0023_provider_fallback_and_admin_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798063506403,
+      "tag": "0024_admin_alerts_policy_once_per_query",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
-import { needsTracerfy, tracerfySkipTrace, mergeSameOwner } from './tracerfy.ts';
+import { needsTracerfy, tracerfyLookup, mergeSameOwner } from './tracerfy.ts';
+import { recordAdminAlert } from './adminAlerts.ts';
 import { verifyTopOwnerPhones } from './trestle.ts';
-import { batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataPerson, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
+import { batchDataBalanceError, batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataPerson, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
 import { verifyOwnerEmails } from './emailVerification.ts';
 import { bestOwnerEmail, computeOwnerConfidence, rankOwnerEmails, rankOwnerPhones, selectOwnerPerson, type OwnerConfidence, type OwnerMatchSource, type OwnerMatchStatus } from './ownerAccuracy.ts';
 
@@ -17,6 +18,8 @@ export interface OwnerLookupContext {
 
 export interface AccurateOwnerContact {
   ownerSource?: string[];
+  /** Providers that answered this lookup (hit or miss); empty when every provider failed. */
+  providerUsed?: string[];
   fullName: string | null;
   firstName: string | null;
   lastName: string | null;
@@ -87,6 +90,8 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
 
   const requestName = firstNameOnly ? deedOwnerName : context.listingContactName || deedOwnerName;
   const provider = await batchDataSkipTrace({ ...address, ownerName: requestName });
+  const outOfBalance = batchDataBalanceError(provider.httpStatus, provider.rawSummary);
+  if (outOfBalance) await recordAdminAlert(admin, 'batchdata_insufficient_balance', 'BatchData is out of balance. Owner lookups are running on Tracerfy only until it is topped up.', outOfBalance);
   const base = {
     fullName: context.listingContactName || deedOwnerName,
     firstName: null, lastName: null, phones: [] as BatchDataPhone[], emails: [] as BatchDataEmail[], persons: [],
@@ -105,8 +110,16 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   let identity = selectOwnerPerson(batchPersons, context.listingContactName, entityDeedName, representativeName, pick);
   let ownerSource = identity.person ? ['batchdata'] : [];
   let persons: BatchDataPerson[] = batchPersons;
+  let tracerfyAnswered = false;
   if (needsTracerfy(identity)) {
-    const backup = await tracerfySkipTrace(admin, {...address, ownerName:(firstNameOnly ? entityDeedName : context.listingContactName) || entityDeedName},context.leadId);
+    let lookup = await tracerfyLookup(admin, {...address, ownerName:(firstNameOnly ? entityDeedName : context.listingContactName) || entityDeedName},context.leadId);
+    tracerfyAnswered = lookup.answered;
+    // BatchData is down (balance, quota, 5xx, timeout): a name-only miss cannot stand in for its address search.
+    if (!provider.ok && !lookup.persons.length && !lookup.advanced) {
+      lookup = await tracerfyLookup(admin, address, context.leadId, true);
+      tracerfyAnswered = tracerfyAnswered || lookup.answered;
+    }
+    const backup = lookup.persons;
     const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName,pick);
     persons = [...batchPersons,...backup];
     if (alternate.person) {
@@ -117,7 +130,9 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
       }
     } else if (!identity.person && !identity.unverifiedPerson && alternate.unverifiedPerson) identity=alternate;
   }
-  if (!provider.ok && !persons.length) return base;
+  // Unavailable only when both providers failed; a Tracerfy answer (even a miss) is a real result.
+  if (!provider.ok && !tracerfyAnswered) return base;
+  const providerUsed = [...(provider.ok ? ['batchdata'] : []), ...(tracerfyAnswered ? ['tracerfy'] : [])];
   const contactPerson = identity.person ?? identity.unverifiedPerson;
   const verifiedEmails = await verifyOwnerEmails(admin, contactPerson?.emails ?? []);
   const phoneValues = (contactPerson?.phones ?? []).flatMap(p => [p.number, p.number.replace(/\D/g, '')]);
@@ -144,7 +159,7 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   const confidence = computeOwnerConfidence({ identity, phones, emails, listingStatus: context.listingStatus, lastVerifiedAt: context.lastVerifiedAt, feedback: { correctReports }, originalBestPhoneNumber });
   return {
     fullName: identity.ownerName, firstName: identity.firstName, lastName: identity.lastName,
-    phones, emails, persons, ownerSource,
+    phones, emails, persons, ownerSource, providerUsed,
     matched: phones.length > 0 || emails.length > 0, providerMatched: identity.providerMatched,
     ownerMatchSource: identity.ownerMatchSource, ownerMatchStatus: identity.ownerMatchStatus,
     ownerEntityName: identity.entityOwnerName, entityContactName: identity.entityContactName,
