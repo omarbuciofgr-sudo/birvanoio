@@ -369,8 +369,8 @@ const Leads = () => {
     <DashboardLayout>
       <div className="space-y-4">
         {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+          <div className="shrink-0">
             <h1 className="text-2xl font-semibold tracking-tight">
               {activeTab === "companies" ? "Companies" : "My Leads"}
             </h1>
@@ -381,7 +381,7 @@ const Leads = () => {
               {activeFilterCount > 0 && ` · ${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} active`}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>*]:shrink-0 [&_label]:whitespace-nowrap">
             {activeTab === "people" && (
               <ToggleGroup
                 type="single"
@@ -678,46 +678,46 @@ const Leads = () => {
           <>
           <div className="hidden rounded-lg border border-border/60 overflow-hidden md:block">
             <div className="overflow-auto max-h-[calc(100vh-320px)]">
-              <Table>
+              <Table className="[&_th]:whitespace-nowrap [&_th]:px-4 [&_td]:px-4 [&_td]:py-4 [&_td]:align-top [&_td]:[overflow-wrap:normal] [&_td_.inline-flex]:whitespace-nowrap">
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead className="w-10">
+                    <TableHead className="w-12 min-w-12">
                       <Checkbox
                         checked={pagedLeads.length > 0 && pagedLeads.every(l => selectedLeads.has(l.id))}
                         onCheckedChange={toggleSelectAll}
                       />
                     </TableHead>
-                    <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("business_name")}>
+                    <TableHead className="min-w-[240px] cursor-pointer select-none" onClick={() => toggleSort("business_name")}>
                       <div className="flex items-center gap-1 text-xs">
                         Business {sortField === "business_name" && <ArrowUpDown className="w-3 h-3" />}
                       </div>
                     </TableHead>
-                    {visibleColumns.contact && <TableHead className="text-xs">Contact</TableHead>}
-                    {visibleColumns.email && <TableHead className="text-xs hidden md:table-cell">Email</TableHead>}
-                    {visibleColumns.phone && <TableHead className="text-xs hidden lg:table-cell">Phone</TableHead>}
+                    {visibleColumns.contact && <TableHead className="min-w-[180px] text-xs">Contact</TableHead>}
+                    {visibleColumns.email && <TableHead className="min-w-[260px] text-xs hidden md:table-cell">Email</TableHead>}
+                    {visibleColumns.phone && <TableHead className="min-w-[240px] text-xs hidden lg:table-cell">Phone</TableHead>}
                     {visibleColumns.location && (
-                      <TableHead className="text-xs hidden lg:table-cell cursor-pointer select-none" onClick={() => toggleSort("city")}>
+                      <TableHead className="min-w-[170px] text-xs hidden lg:table-cell cursor-pointer select-none" onClick={() => toggleSort("city")}>
                         <div className="flex items-center gap-1">
                           Location {sortField === "city" && <ArrowUpDown className="w-3 h-3" />}
                         </div>
                       </TableHead>
                     )}
-                    {visibleColumns.industry && <TableHead className="text-xs hidden xl:table-cell">Industry</TableHead>}
-                    <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("status")}>
+                    {visibleColumns.industry && <TableHead className="min-w-[120px] text-xs hidden xl:table-cell">Industry</TableHead>}
+                    <TableHead className="min-w-[140px] cursor-pointer select-none" onClick={() => toggleSort("status")}>
                       <div className="flex items-center gap-1 text-xs">
                         Status {sortField === "status" && <ArrowUpDown className="w-3 h-3" />}
                       </div>
                     </TableHead>
                     {visibleColumns.score && (
-                      <TableHead className="text-xs cursor-pointer select-none" onClick={() => toggleSort("lead_score")}>
+                      <TableHead className="min-w-[110px] text-xs cursor-pointer select-none" onClick={() => toggleSort("lead_score")}>
                         <div className="flex items-center gap-1">
                           Score {sortField === "lead_score" && <ArrowUpDown className="w-3 h-3" />}
                         </div>
                       </TableHead>
                     )}
-                    {visibleColumns.source && <TableHead className="text-xs hidden sm:table-cell">Source</TableHead>}
+                    {visibleColumns.source && <TableHead className="min-w-[90px] text-xs hidden sm:table-cell">Source</TableHead>}
                     {visibleColumns.created && (
-                      <TableHead className="text-xs hidden xl:table-cell cursor-pointer select-none" onClick={() => toggleSort("created_at")}>
+                      <TableHead className="min-w-[130px] text-xs hidden xl:table-cell cursor-pointer select-none" onClick={() => toggleSort("created_at")}>
                         <div className="flex items-center gap-1">
                           Created {sortField === "created_at" && <ArrowUpDown className="w-3 h-3" />}
                         </div>
@@ -753,30 +753,34 @@ const Leads = () => {
                             />
                           </TableCell>
                           <TableCell>
-                            <p className="font-medium text-sm text-foreground truncate max-w-[200px]">{lead.business_name}</p>
+                            <p title={lead.business_name} className="font-medium text-sm text-foreground truncate max-w-[240px]">{lead.business_name}</p>
                           </TableCell>
                           {visibleColumns.contact && (
-                            <TableCell className="text-sm text-muted-foreground truncate max-w-[150px]">
-                              <span>{lead.contact_name || "—"}</span>
-                              {lead.industry === 'Real Estate' && <Badge variant="outline" className="ml-1 text-[9px]">{lead.owner_match_status || 'unverified'}</Badge>}
+                            <TableCell className="text-sm text-muted-foreground">
+                              <div className="flex flex-col items-start gap-2">
+                                <span title={lead.contact_name || undefined} className="max-w-[180px] truncate">{lead.contact_name || "—"}</span>
+                                {lead.industry === 'Real Estate' && <Badge variant="outline" className="text-[10px]">{lead.owner_match_status || 'unverified'}</Badge>}
+                              </div>
                             </TableCell>
                           )}
                           {visibleColumns.email && (
                             <TableCell className="hidden md:table-cell">
                               {lead.email ? (
-                                <OwnerEmail email={lead.email} leadId={lead.id} actions={false} />
+                                <div title={lead.email} className="max-w-[260px] [&>div]:space-y-1 [&>div>div]:flex-col [&>div>div]:items-start [&_a]:block [&_a]:max-w-full [&_a]:truncate [&_a]:text-xs [&_button]:text-muted-foreground">
+                                  <OwnerEmail email={lead.email} leadId={lead.id} actions={false} />
+                                </div>
                               ) : <span className="text-xs text-muted-foreground">—</span>}
                             </TableCell>
                           )}
                           {visibleColumns.phone && (
-                            <TableCell className="hidden lg:table-cell">
+                            <TableCell className="hidden lg:table-cell [&>div]:max-w-[260px]">
                               {lead.phone ? (
                                 <OwnerPhone phone={lead.phone} phoneDetails={lead.all_phones as any} leadId={lead.id} hideDnc={hideDnc} blocked={lead.do_not_contact} />
                               ) : <span className="text-xs text-muted-foreground">—</span>}
                             </TableCell>
                           )}
                           {visibleColumns.location && (
-                            <TableCell className="hidden lg:table-cell text-xs text-muted-foreground truncate max-w-[150px]">
+                            <TableCell className="hidden lg:table-cell text-xs text-muted-foreground whitespace-nowrap">
                               {location}
                             </TableCell>
                           )}
