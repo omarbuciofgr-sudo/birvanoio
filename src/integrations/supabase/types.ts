@@ -6148,6 +6148,10 @@ export type Database = {
         }
         Returns: string
       }
+      mark_owner_lookup_email_alert_sent: {
+        Args: { p_kind: string }
+        Returns: undefined
+      }
       materialize_plan_steps: {
         Args: { p_enrollment?: string }
         Returns: number
@@ -6196,6 +6200,10 @@ export type Database = {
           on_dnc: number
           tcpa_known: number
         }[]
+      }
+      record_owner_lookup_email_alert: {
+        Args: { p_details: Json; p_kind: string; p_message: string }
+        Returns: Json
       }
       reserve_owner_provider_call: {
         Args: {

@@ -14,12 +14,12 @@ export function providerErrorKind(error: any): string {
   if (message === 'Invalid provider response') return 'invalid_response';
   return 'network';
 }
-export async function cachedProviderCall(admin: any, provider: string, endpoint: string, cacheKey: string, leadId: string | undefined, advanced: boolean, call: () => Promise<any>): Promise<any | null> {
+export async function cachedProviderCall(admin: any, provider: string, endpoint: string, cacheKey: string, leadId: string | undefined, advanced: boolean, call: () => Promise<any>, onError?: (kind: string) => void): Promise<any | null> {
   try {
     const { data: slot, error } = await admin.rpc('reserve_owner_provider_call', { p_provider: provider, p_endpoint: endpoint, p_lead_id: leadId ?? null, p_cache_key: cacheKey, p_advanced: advanced });
-    if (error) { console.warn(`[${provider}] reservation unavailable`); return null; }
+    if (error) { console.warn(`[${provider}] reservation unavailable`); onError?.('reservation_unavailable'); return null; }
     if (slot?.cached) return slot.response;
-    if (!slot?.allowed) { console.info(`[${provider}] skipped: ${slot?.reason ?? 'unavailable'}`); return null; }
+    if (!slot?.allowed) { console.info(`[${provider}] skipped: ${slot?.reason ?? 'unavailable'}`); onError?.(slot?.reason ?? 'unavailable'); return null; }
     const started = Date.now();
     try {
       const response = await call();
@@ -34,8 +34,9 @@ export async function cachedProviderCall(admin: any, provider: string, endpoint:
       console.warn(`[${provider}] provider failed; continuing without this step`);
       await admin.from('provider_usage').update({ status: 'error', error_kind: providerErrorKind(failure), duration_ms: Date.now() - started }).eq('id', slot.id);
       await admin.from('owner_provider_cache').delete().eq('provider', provider).eq('cache_key', cacheKey);
+      onError?.(providerErrorKind(failure));
       return null;
     }
-  } catch { console.warn(`[${provider}] cache unavailable; skipped`); return null; }
+  } catch { console.warn(`[${provider}] cache unavailable; skipped`); onError?.('cache_unavailable'); return null; }
 }
 export function normalizedProviderKey(values: Array<string | null | undefined>) { return values.map(v => (v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|'); }

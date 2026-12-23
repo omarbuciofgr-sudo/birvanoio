@@ -21,21 +21,25 @@ export function parseTracerfy(body: any): BatchDataPerson[] {
     emails: (Array.isArray(p.emails) ? p.emails : []).flatMap((v: any) => { const address = typeof v === 'string' ? v : v.email; return typeof address === 'string' ? [{ address, sources: ['tracerfy'] }] : []; }),
   }));
 }
-export interface TracerfyLookup { answered: boolean; advanced: boolean; persons: BatchDataPerson[] }
+export interface TracerfyLookup { answered: boolean; advanced: boolean; persons: BatchDataPerson[]; httpStatus: number; error?: string }
 /** `answered` is false when Tracerfy could not be asked or failed (no key, daily cap, error), true for a hit or a miss.
  *  `ownerSearch` forces the address-based owner search, used when BatchData is down and a name lookup found nothing. */
 export async function tracerfyLookup(admin: any, address: BatchDataAddress, leadId?: string, ownerSearch = false): Promise<TracerfyLookup> {
   const request = tracerfyRequest(address, ownerSearch);
-  const none = { answered: false, advanced: request.advanced, persons: [] };
-  if (!Deno.env.get('TRACERFY_API_KEY')) { console.info('[tracerfy] key missing; skipped'); return none; }
-  if (!address.city || !address.state || !address.street) { console.info('[tracerfy] incomplete address; skipped'); return none; }
+  const none = { answered: false, advanced: request.advanced, persons: [], httpStatus: 0 };
+  if (!Deno.env.get('TRACERFY_API_KEY')) { console.info('[tracerfy] key missing; skipped'); return { ...none, error: 'missing_api_key' }; }
+  if (!address.city || !address.state || !address.street) { console.info('[tracerfy] incomplete address; skipped'); return { ...none, error: 'incomplete_address' }; }
   const key = normalizedProviderKey([address.street,address.city,address.state,address.zip]) + (ownerSearch ? '|owner' : '');
+  let httpStatus = 0;
+  let error: string | undefined;
   const body = await cachedProviderCall(admin, 'tracerfy', request.endpoint, key, leadId, request.advanced, async () => {
     const res = await fetch(request.endpoint, { method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('TRACERFY_API_KEY')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(request.body), signal: AbortSignal.timeout(20000) });
+    httpStatus = res.status;
     if (!res.ok) throw new Error(`http_${res.status}`);
     const data = await res.json(); if (typeof data.hit !== 'boolean') throw new Error('Invalid provider response'); return data;
-  });
-  return { answered: typeof body?.hit === 'boolean', advanced: request.advanced, persons: parseTracerfy(body) };
+  }, kind => { error = kind; });
+  const answered = typeof body?.hit === 'boolean';
+  return { answered, advanced: request.advanced, persons: parseTracerfy(body), httpStatus: answered ? httpStatus || 200 : httpStatus, ...(answered ? {} : { error: error ?? 'no_answer' }) };
 }
 export function mergeSameOwner(a: BatchDataPerson, b: BatchDataPerson): BatchDataPerson {
   if (selectOwnerPerson([b], a.fullName, null, null, { exact: true }).ownerMatchStatus !== 'matched') return a;

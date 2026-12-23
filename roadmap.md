@@ -1,5 +1,10 @@
 # Roadmap
 
+## Owner lookup email alerts (December 23)
+- [x] Email the project owner when owner contact lookups use Tracerfy or both providers fail, with sanitized provider and error details.
+- [x] Cap each alert type to one email per UTC day while later events update the daily count; alert delivery never affects lookup or charging outcomes.
+- [x] 172 tests and project checks pass; three lookup functions deployed; live fictional-address no-match alert accepted for delivery with zero credits and test records removed.
+
 ## Public hero and script promotion cleanup (December 22)
 - [x] Update homepage hero text and retain FSBO and FRBO leads in metadata.
 - [x] Remove public script promotions, sample sections, FAQ entries, and comparison rows; signed-in features and pricing unchanged.

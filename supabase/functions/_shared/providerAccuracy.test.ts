@@ -36,7 +36,7 @@ test('BatchData balance errors are recognised; other 403s and successes are not'
 
 async function lookupWith(batchStatus:number,tracerfy:(body:any)=>any){
  const { lookupAccurateOwnerContact }=await import('./ownerContactAccuracy.ts');
- const originalDeno=(globalThis as any).Deno; const originalFetch=globalThis.fetch; const tracerfyBodies:any[]=[]; const alerts:any[]=[];
+ const originalDeno=(globalThis as any).Deno; const originalFetch=globalThis.fetch; const tracerfyBodies:any[]=[]; const alerts:any[]=[]; const notifications:any[]=[];
  (globalThis as any).Deno={env:{get:(k:string)=>k==='ZEROBOUNCE_API_KEY'?undefined:'test-only-not-a-real-key'}};
  globalThis.fetch=(async(url:any,init:any)=>{
   const u=String(url);
@@ -45,22 +45,23 @@ async function lookupWith(batchStatus:number,tracerfy:(body:any)=>any){
   return new Response('{}',{status:500});
  }) as any;
  const chain:any={eq:()=>chain,then:(f:any)=>f({})};
- const admin={rpc:async(name:string)=>name==='reserve_owner_provider_call'?{data:{allowed:true,id:'u'}}:{data:[]},from:(table:string)=>({update:()=>chain,delete:()=>chain,select:()=>({in:async()=>({data:[]})}),upsert:async(row:any)=>{if(table==='admin_alerts')alerts.push(row);return {};}})};
- try { return { result: await lookupAccurateOwnerContact(admin,{street:'1 Main St',city:'Henderson',state:'NV',zip:'89074'},{listingContactName:'Joe Smith',verifyPhones:false}), tracerfyBodies, alerts }; }
+ const admin={rpc:async(name:string,params:any)=>{if(name==='record_owner_lookup_email_alert'){notifications.push(params);return {data:{should_email:false}};}return name==='reserve_owner_provider_call'?{data:{allowed:true,id:'u'}}:{data:[]};},from:(table:string)=>({update:()=>chain,delete:()=>chain,select:()=>({in:async()=>({data:[]})}),upsert:async(row:any)=>{if(table==='admin_alerts')alerts.push(row);return {};}})};
+ try { return { result: await lookupAccurateOwnerContact(admin,{street:'1 Main St',city:'Henderson',state:'NV',zip:'89074'},{listingContactName:'Joe Smith',verifyPhones:false}), tracerfyBodies, alerts, notifications }; }
  finally {(globalThis as any).Deno=originalDeno;globalThis.fetch=originalFetch;}
 }
 const tracerfyHit={hit:true,persons:[{first_name:'Joe',last_name:'Smith',property_owner:true,phones:[{number:'7025550100',type:'Mobile'}],emails:[]}]};
 test('BatchData out of balance falls back to Tracerfy owner search, scores the result and records one alert',async()=>{
- const {result,tracerfyBodies,alerts}=await lookupWith(403,body=>body.find_owner?tracerfyHit:{hit:false,persons:[]});
+ const {result,tracerfyBodies,alerts,notifications}=await lookupWith(403,body=>body.find_owner?tracerfyHit:{hit:false,persons:[]});
  expect(tracerfyBodies.map(b=>b.find_owner)).toEqual([false,true]);
  expect(result.ok).toBe(true);expect(result.providerUsed).toEqual(['tracerfy']);expect(result.ownerSource).toEqual(['tracerfy']);
  expect(result.ownerMatchStatus).toBe('matched');expect(result.phones[0].number).toBe('7025550100');
  expect(alerts).toHaveLength(1);expect(alerts[0]).toMatchObject({kind:'batchdata_insufficient_balance',details:{balance:0.003,cost:0.07}});
+ expect(notifications).toHaveLength(1);expect(notifications[0].p_kind).toBe('owner_lookup_fallback');expect(notifications[0].p_details.batchData).toContain('0.003');expect(notifications[0].p_details.tracerfy).toContain('possible owner contact');
 });
 test('BatchData 5xx or timeout with a Tracerfy miss is a no-match, not an outage, and raises no balance alert',async()=>{
- for(const status of [503,0]){const {result,alerts}=await lookupWith(status,()=>({hit:false,persons:[]}));expect(result.ok).toBe(true);expect(result.matched).toBe(false);expect(result.providerUsed).toEqual(['tracerfy']);expect(alerts).toHaveLength(0);}
+ for(const status of [503,0]){const {result,alerts,notifications}=await lookupWith(status,()=>({hit:false,persons:[]}));expect(result.ok).toBe(true);expect(result.matched).toBe(false);expect(result.providerUsed).toEqual(['tracerfy']);expect(alerts).toHaveLength(0);expect(notifications[0].p_kind).toBe('owner_lookup_fallback');}
 });
 test('lookup is unavailable only when both providers fail',async()=>{
- const {result}=await lookupWith(403,()=>null);
- expect(result.ok).toBe(false);expect(result.matched).toBe(false);
+ const {result,notifications}=await lookupWith(403,()=>null);
+ expect(result.ok).toBe(false);expect(result.matched).toBe(false);expect(notifications).toHaveLength(1);expect(notifications[0].p_kind).toBe('owner_lookup_failed');expect(notifications[0].p_details.tracerfy).toContain('HTTP 402');
 });

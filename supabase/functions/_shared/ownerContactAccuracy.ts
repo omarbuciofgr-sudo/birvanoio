@@ -1,5 +1,6 @@
-import { needsTracerfy, tracerfyLookup, mergeSameOwner } from './tracerfy.ts';
+import { needsTracerfy, tracerfyLookup, mergeSameOwner, type TracerfyLookup } from './tracerfy.ts';
 import { recordAdminAlert } from './adminAlerts.ts';
+import { batchDataNotificationDetails, notifyOwnerLookupAlert, tracerfyNotificationDetails } from './ownerLookupNotifications.ts';
 import { verifyTopOwnerPhones } from './trestle.ts';
 import { batchDataBalanceError, batchDataPropertyOwner, batchDataSkipTrace, type BatchDataAddress, type BatchDataPerson, type BatchDataEmail, type BatchDataPhone } from './batchData.ts';
 import { verifyOwnerEmails } from './emailVerification.ts';
@@ -111,13 +112,17 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
   let ownerSource = identity.person ? ['batchdata'] : [];
   let persons: BatchDataPerson[] = batchPersons;
   let tracerfyAnswered = false;
-  if (needsTracerfy(identity)) {
+  const tracerfyAttempts: TracerfyLookup[] = [];
+  const fallbackNeeded = needsTracerfy(identity);
+  if (fallbackNeeded) {
     let lookup = await tracerfyLookup(admin, {...address, ownerName:(firstNameOnly ? entityDeedName : context.listingContactName) || entityDeedName},context.leadId);
     tracerfyAnswered = lookup.answered;
+    tracerfyAttempts.push(lookup);
     // BatchData is down (balance, quota, 5xx, timeout): a name-only miss cannot stand in for its address search.
     if (!provider.ok && !lookup.persons.length && !lookup.advanced) {
       lookup = await tracerfyLookup(admin, address, context.leadId, true);
       tracerfyAnswered = tracerfyAnswered || lookup.answered;
+      tracerfyAttempts.push(lookup);
     }
     const backup = lookup.persons;
     const alternate = selectOwnerPerson(backup,context.listingContactName,entityDeedName,representativeName,pick);
@@ -129,6 +134,14 @@ export async function lookupAccurateOwnerContact(admin: any, address: BatchDataA
         identity=alternate; ownerSource=['tracerfy'];
       }
     } else if (!identity.person && !identity.unverifiedPerson && alternate.unverifiedPerson) identity=alternate;
+  }
+  if (fallbackNeeded) {
+    const failed = !provider.ok && !tracerfyAnswered;
+    await notifyOwnerLookupAlert(admin, failed ? 'owner_lookup_failed' : 'owner_lookup_fallback', {
+      reason: failed ? 'Both providers failed to answer.' : provider.ok ? 'BatchData did not return a strong matched mobile contact.' : 'BatchData failed, so Tracerfy was tried automatically.',
+      batchData: batchDataNotificationDetails(provider),
+      tracerfy: tracerfyAttempts.map(tracerfyNotificationDetails).join(' | '),
+    });
   }
   // Unavailable only when both providers failed; a Tracerfy answer (even a miss) is a real result.
   if (!provider.ok && !tracerfyAnswered) return base;
